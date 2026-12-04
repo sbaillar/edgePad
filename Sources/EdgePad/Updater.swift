@@ -87,7 +87,7 @@ final class Updater {
         return false
     }
 
-    private func install(_ release: Release) async throws {
+    @MainActor private func install(_ release: Release) async throws {
         guard let requirement = Self.ownRequirement() else {
             throw Failure(description: "this copy isn't signed with a certificate (a local ad-hoc build), so it can't verify updates")
         }
