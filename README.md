@@ -19,6 +19,7 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 
 ```bash
 brew tap sbaillar/edgepad https://github.com/sbaillar/edgePad
+brew trust sbaillar/edgepad          # Homebrew asks you to trust third-party taps
 brew install --cask edgepad
 ```
 
