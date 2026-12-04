@@ -25,6 +25,7 @@ final class GestureEngine {
     private var savedCursor: CGPoint?
     private var previousIDs: [UInt: Set<Int32>] = [:]
     private var lastTap: (corner: String, time: Double)?
+    private var tapToken = 0                // invalidates a pending single tap
     private var swallowUntil: CFAbsoluteTime = 0
     private var swallowingUp = false
 
@@ -95,8 +96,8 @@ final class GestureEngine {
     static func zone(_ cfg: Config, nx: Double, ny: Double, aspect: Double) -> Zone? {
         let cw = cfg.cornerSize, ch = cfg.cornerSize * aspect
         if ny > 1 - ch {
-            if nx < cw, cfg.topLeft.type != .none { return .corner("topLeft") }
-            if nx > 1 - cw, cfg.topRight.type != .none { return .corner("topRight") }
+            if nx < cw, cfg.topLeft.type != .none || cfg.topLeftTap.type != .none { return .corner("topLeft") }
+            if nx > 1 - cw, cfg.topRight.type != .none || cfg.topRightTap.type != .none { return .corner("topRight") }
         }
         if cfg.mediaStrip && ny < cfg.bottomHeight { return .bottom }
         if cfg.bottomQuarterOnly && ny > 0.25 { return nil }
@@ -154,14 +155,31 @@ final class GestureEngine {
         case .corner(let name) where !isTap:
             NSLog("EdgePad: %@ touch not a tap (clicked=%d, %.2fs, moved %.1fmm)", name, t.clicked ? 1 : 0, time - t.startTime, t.maxMove)
         case .corner(let name) where isTap:
-            let action = name == "topLeft" ? cfg.topLeft : cfg.topRight
+            let double = name == "topLeft" ? cfg.topLeft : cfg.topRight
+            let single = name == "topLeft" ? cfg.topLeftTap : cfg.topRightTap
+            tapToken += 1
             if let last = lastTap, last.corner == name, time - last.time < doubleTapGap {
-                lastTap = nil
-                NSLog("EdgePad: %@ double-tap -> %@", name, action.type.rawValue)
-                main { Haptics.tick(); Actions.run(action) }
+                lastTap = nil                                       // second tap: the pending single is cancelled
+                NSLog("EdgePad: %@ double-tap -> %@", name, double.type.rawValue)
+                main { Haptics.tick(); Actions.run(double) }
+            } else if double.type == .none {
+                NSLog("EdgePad: %@ tap -> %@", name, single.type.rawValue)   // no double-tap: no need to wait
+                main { Haptics.tick(); Actions.run(single) }
             } else {
-                NSLog("EdgePad: %@ first tap", name)
                 lastTap = (name, time)
+                if single.type != .none {                           // wait to see if a second tap comes
+                    let token = tapToken
+                    DispatchQueue.global().asyncAfter(deadline: .now() + doubleTapGap) { [weak self] in
+                        guard let self else { return }
+                        self.lock.lock()
+                        let still = self.tapToken == token
+                        if still { self.lastTap = nil }
+                        self.lock.unlock()
+                        guard still else { return }
+                        NSLog("EdgePad: %@ tap -> %@", name, single.type.rawValue)
+                        DispatchQueue.main.async { Haptics.tick(); Actions.run(single) }
+                    }
+                }
             }
             swallowUntil = CFAbsoluteTimeGetCurrent() + 0.3      // eat the tap-to-click
         default:

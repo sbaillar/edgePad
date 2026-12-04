@@ -134,12 +134,11 @@ struct TrackpadDiagram: View {
                     zone(.orange, x: 0, y: 0, w: 1, h: config.bottomHeight, W: W, H: H, label: "Media strip")
                 }
                 let ch = config.cornerSize * aspect
-                if config.topLeft.type != .none {
-                    zone(.purple, x: 0, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: config.topLeft.type.label)
+                if let label = cornerLabel(tap: config.topLeftTap, double: config.topLeft) {
+                    zone(.purple, x: 0, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: label)
                 }
-                if config.topRight.type != .none {
-                    zone(.purple, x: 1 - config.cornerSize, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H,
-                         label: config.topRight.type.label)
+                if let label = cornerLabel(tap: config.topRightTap, double: config.topRight) {
+                    zone(.purple, x: 1 - config.cornerSize, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: label)
                 }
                 if let t = touch {
                     let z = GestureEngine.zone(config, nx: t.x, ny: t.y, aspect: aspect)
@@ -172,6 +171,15 @@ struct TrackpadDiagram: View {
                 .fixedSize(horizontal: tall, vertical: false))
             .frame(width: zw, height: zh)
             .offset(x: x * W, y: (1 - y - h) * H)
+    }
+
+    private func cornerLabel(tap: Action, double: Action) -> String? {
+        switch (tap.type != .none, double.type != .none) {
+        case (true, true): "1× \(tap.type.label)\n2× \(double.type.label)"
+        case (true, false): tap.type.label
+        case (false, true): "2× \(double.type.label)"
+        case (false, false): nil
+        }
     }
 
     private func short(_ c: SlideControl) -> String {
@@ -283,10 +291,15 @@ private struct StripTab: View {
                 ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
                 ActionEditor(title: "Tap", action: $model.config.tap, model: model)
             }
-            Section("Top corners — double-tap") {
-                ActionEditor(title: "Top left", action: $model.config.topLeft, model: model)
-                ActionEditor(title: "Top right", action: $model.config.topRight, model: model)
-                Text("A corner set to Nothing behaves like normal trackpad.").font(.caption).foregroundStyle(.secondary)
+            Section("Top left corner") {
+                ActionEditor(title: "Tap", action: $model.config.topLeftTap, model: model)
+                ActionEditor(title: "Double-tap", action: $model.config.topLeft, model: model)
+            }
+            Section("Top right corner") {
+                ActionEditor(title: "Tap", action: $model.config.topRightTap, model: model)
+                ActionEditor(title: "Double-tap", action: $model.config.topRight, model: model)
+                Text("With both set, a single tap waits 0.4 s to be sure it isn't a double-tap. A corner with both set to Nothing behaves like normal trackpad.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -330,7 +343,7 @@ private struct ActionEditor: View {
                 if action.value == nil { Text("Choose…").tag("") }
                 ForEach(Meetings.Command.allCases) { Text($0.label).tag($0.rawValue) }
             }
-            Text(meetingKeys).font(.caption).foregroundStyle(.secondary)
+            if !meetingKeys.isEmpty { Text(meetingKeys).font(.caption).foregroundStyle(.secondary) }
         case .mute:
             HStack {
                 Picker("Microphone", selection: Binding(

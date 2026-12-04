@@ -7,7 +7,7 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 | Right edge | slide up/down | volume (1/2/5/10% steps + on-screen indicator) |
 | Left edge | slide up/down | display brightness (built-in screens only) |
 | Bottom strip | swipe left/right · tap | previous/next track · play/pause |
-| Top corners | double-tap | your action: mic mute, Teams/Zoom/Slack call controls, open/hide app, URL, key combo, Shortcut |
+| Top corners | tap · double-tap | your actions (each corner has both): mic mute, Teams/Zoom/Slack call controls, open/hide app, URL, key combo, Shortcut |
 
 - A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
   sideways move on a side edge, or a physical click give the touch back to macOS.
@@ -66,8 +66,8 @@ Menu bar icon → **Settings…** (⌘,):
   Shift+Option), display brightness, keyboard backlight, or
   a custom control whose up/down steps run keyboard shortcuts, Shortcuts, or shell
   commands (`$EDGEPAD_DIRECTION` = up/down, `$EDGEPAD_FINE` = 1 with Shift+Option).
-- **Strip & Corners** — any action for bottom swipe left/right and tap, and top-corner
-  double-taps: media keys, mute a microphone (the current input or a chosen one), meeting-app
+- **Strip & Corners** — any action for bottom swipe left/right and tap, and a top-corner
+  tap and double-tap (with both set, a tap waits 0.4 s to rule out a double-tap): media keys, mute a microphone (the current input or a chosen one), meeting-app
   controls, open/hide app, link, recorded shortcut, Shortcut, shell.
 
 ### Meeting apps

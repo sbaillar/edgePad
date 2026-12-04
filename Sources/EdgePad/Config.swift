@@ -88,8 +88,11 @@ struct Config: Codable, Equatable {
     var swipeLeft = Action(type: .previous)
     var swipeRight = Action(type: .next)
     var tap = Action(type: .playPause)
+    // Corners: topLeft/topRight are the double-tap actions (their original keys), *Tap the single tap.
     var topLeft = Action(type: .mute)
     var topRight = Action.none
+    var topLeftTap = Action.none
+    var topRightTap = Action.none
 
     init() {}
 
@@ -116,6 +119,8 @@ struct Config: Codable, Equatable {
         tap = get(.tap, d.tap)
         topLeft = get(.topLeft, d.topLeft)
         topRight = get(.topRight, d.topRight)
+        topLeftTap = get(.topLeftTap, d.topLeftTap)
+        topRightTap = get(.topRightTap, d.topRightTap)
     }
 
     static let zoneRange = 0.03...0.35
