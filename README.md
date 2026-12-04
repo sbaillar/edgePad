@@ -104,6 +104,7 @@ menu, e.g. **Microsoft Teams → Mute / Unmute**; **Remove** takes one out of th
 
 | Category | Plugin | Actions |
 |---|---|---|
+| AI | Claude | Quick Entry (double-tap ⌥, anywhere) · New Chat ⌘N · Dictation ⌘D · Search & Commands ⌘K · Toggle Sidebar ⌘B |
 | Meetings | Microsoft Teams | Mute ⌘⇧M · Camera ⌘⇧O · Hang Up ⌘⇧H · Accept with Video ⌘⇧V · Accept Audio ⌘⇧A · Decline ⌘⇧D · Raise Hand ⌘⇧K |
 | Meetings | Zoom | Mute ⌘⇧A · Camera ⌘⇧V · Leave ⌘W · Raise Hand ⌥Y · Share Screen ⌘⇧S |
 | Meetings | Slack | Huddle Mute ⌘⇧Space · Leave Huddle ⌘⇧H |
@@ -145,6 +146,17 @@ where you can: over http the token crosses your network unencrypted.
 
 **Apple Home**: Apple doesn't let Mac menu-bar apps use HomeKit directly. Make a Shortcut
 with a Home action (e.g. "Office Light Off") and use the **Run Shortcut** action.
+
+### Claude corner
+
+Strips & Corners → **Claude corner → Set Up…** picks a corner and reads the shortcuts set in
+the Claude app (Quick Entry, Voice Quick Entry, Dictation) to make the Claude plugin match
+them. Then **tap** opens Quick Entry, **double-tap** starts a new chat, and **press and
+hold** brings Claude forward and dictates (⌘D), sending with Return half a second after you
+lift. Each part can be changed afterwards like any other action.
+
+Keys can be a sequence: `option, option` is a double-tap of ⌥, and `cmd+d, wait 1.5, return`
+pauses between steps.
 
 ### Keys on press and release (dictation)
 

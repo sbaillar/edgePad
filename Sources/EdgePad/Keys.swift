@@ -30,19 +30,54 @@ enum Keys {
                    "return": "↩", "escape": "⎋", "space": "Space", "tab": "⇥", "delete": "⌫",
                    "left": "←", "right": "→", "up": "↑", "down": "↓"]
         return s.split(separator: ",").map { combo in
-            combo.trimmingCharacters(in: .whitespaces).split(separator: "+").map { sym[String($0)] ?? $0.uppercased() }.joined()
+            let c = combo.trimmingCharacters(in: .whitespaces)
+            return wait(c).map { "wait \($0.formatted()) s" } ?? c.split(separator: "+").map { sym[String($0)] ?? $0.uppercased() }.joined()
         }.joined(separator: ", ")
     }
 
-    /// Whether every part of a combination is a known key or modifier.
+    /// Whether every step is a known combination (or a wait).
     static func isValid(_ spec: String) -> Bool {
+        let steps = spec.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return !steps.isEmpty && steps.allSatisfy { wait($0) != nil || isValidCombo($0) }
+    }
+
+    private static func isValidCombo(_ spec: String) -> Bool {
         let parts = spec.lowercased().split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }
         return !parts.isEmpty && parts.allSatisfy { modifiers[$0] != nil || keyCodes[$0] != nil }
     }
 
+    /// Presses a combination, or several in turn: "option, option" (a double-tap),
+    /// "cmd+d, wait 1.5, return". Steps after the first run on the main queue, 0.08 s apart
+    /// plus any waits. Returns false (sending nothing) if any step is unreadable.
     @discardableResult
     static func combo(_ spec: String) -> Bool {
-        hold(spec, down: true) && hold(spec, down: false)
+        let steps = spec.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !steps.isEmpty, steps.allSatisfy({ wait($0) != nil || isValidCombo($0) }) else { return false }
+        var at = 0.0
+        for (i, step) in steps.enumerated() {
+            if let w = wait(step) { at += w; continue }
+            if i > 0 { at += 0.08 }
+            if at == 0 { tap(step) } else { DispatchQueue.main.asyncAfter(deadline: .now() + at) { tap(step) } }
+        }
+        return true
+    }
+
+    private static func tap(_ combo: String) { hold(combo, down: true); hold(combo, down: false) }
+
+    /// "wait 1.5" → 1.5 (seconds, at most 10).
+    static func wait(_ step: String) -> Double? {
+        let parts = step.lowercased().split(whereSeparator: { $0 == " " || $0 == ":" })
+        guard parts.count == 2, parts[0] == "wait", let s = Double(parts[1]), s >= 0 else { return nil }
+        return min(s, 10)
+    }
+
+    /// An Electron accelerator ("Alt+Ctrl+Cmd+/", "CmdOrCtrl+Shift+N") as EdgePad keys.
+    static func fromAccelerator(_ a: String) -> String? {
+        let map = ["alt": "option", "option": "option", "ctrl": "ctrl", "control": "ctrl", "cmd": "cmd", "command": "cmd",
+                   "cmdorctrl": "cmd", "commandorcontrol": "cmd", "super": "cmd", "meta": "cmd", "shift": "shift",
+                   "enter": "return", "return": "return", "esc": "escape", "plus": "="]
+        let spec = a.split(separator: "+").map { p -> String in let k = p.lowercased(); return map[k] ?? k }.joined(separator: "+")
+        return isValidCombo(spec) ? spec : nil
     }
 
     /// Presses (down) or lets go of a combination. A combination of modifiers alone, like

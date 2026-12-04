@@ -1,0 +1,43 @@
+{
+  "id": "claude",
+  "name": "Claude",
+  "category": "AI",
+  "symbol": "sparkles",
+  "apps": [
+    "com.anthropic.claudefordesktop"
+  ],
+  "restoreApp": false,
+  "actions": [
+    {
+      "id": "quickEntry",
+      "name": "Quick Entry",
+      "symbol": "sparkles",
+      "keys": "option, option",
+      "global": true
+    },
+    {
+      "id": "newChat",
+      "name": "New Chat",
+      "symbol": "square.and.pencil",
+      "keys": "cmd+n"
+    },
+    {
+      "id": "dictation",
+      "name": "Dictation",
+      "symbol": "mic.fill",
+      "keys": "cmd+d"
+    },
+    {
+      "id": "commands",
+      "name": "Search & Commands",
+      "symbol": "magnifyingglass",
+      "keys": "cmd+k"
+    },
+    {
+      "id": "sidebar",
+      "name": "Toggle Sidebar",
+      "symbol": "sidebar.left",
+      "keys": "cmd+b"
+    }
+  ]
+}

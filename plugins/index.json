@@ -2,6 +2,14 @@
   "version": 1,
   "plugins": [
     {
+      "id": "claude",
+      "name": "Claude",
+      "category": "AI",
+      "symbol": "sparkles",
+      "summary": "Quick Entry, new chat, dictation, search \u2014 Claude's default shortcuts",
+      "file": "claude.json"
+    },
+    {
       "id": "system",
       "name": "System",
       "category": "System",

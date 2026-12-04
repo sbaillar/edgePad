@@ -68,9 +68,8 @@ enum Actions {
             if a.params?["holdDown"] == "1", let keys = a.value { Keys.hold(keys, down: false) }
         }
         let delay = min(max(Double(a.params?["delay"] ?? "") ?? 0, 0), 10)
-        let combos = (a.params?["release"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        for (i, c) in combos.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: start + delay + 0.12 * Double(i)) { Keys.combo(c) }
+        if let keys = a.params?["release"], !keys.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: start + delay) { Keys.combo(keys) }
         }
     }
 

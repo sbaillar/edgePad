@@ -45,7 +45,7 @@ struct PluginError: Error, CustomStringConvertible {
 }
 
 enum Plugins {
-    static let categories = ["Meetings", "Media", "Home", "System", "Apps", "Custom"]
+    static let categories = ["AI", "Meetings", "Media", "Home", "System", "Apps", "Custom"]
     /// Compiled-in modules; shown only once installed (`Config.installedModules`).
     static let modules: [EdgePlugin] = [SystemPlugin(), HomeAssistantPlugin.shared]
     /// Set from the config by the engine.
@@ -163,6 +163,8 @@ struct PluginManifest: Codable, Equatable {
         var shortcut: String?
         var run: String?
         var options: [Option]?
+        /// keys: a system-wide shortcut, sent without bringing the plugin's app forward.
+        var global: Bool?
     }
     var id: String
     var name: String
@@ -230,7 +232,11 @@ final class FilePlugin: EdgePlugin {
     @MainActor func run(_ action: String, _ params: [String: String]) async throws -> String? {
         guard let a = manifest.actions.first(where: { $0.id == action }) else { throw PluginError("Unknown action") }
         if let keys = a.keys, !keys.isEmpty {
-            try await sendKeys(keys)
+            if a.global == true {
+                guard Keys.combo(keys) else { throw PluginError("Can't read the keys \(keys)") }
+            } else {
+                try await sendKeys(keys)
+            }
         } else if let u = a.url, let url = URL(string: u) {
             NSWorkspace.shared.open(url)
         } else if let s = a.shortcut, !s.isEmpty {

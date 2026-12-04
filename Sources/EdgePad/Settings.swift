@@ -367,6 +367,20 @@ private struct StripTab: View {
                 Text("Two-finger taps are macOS's right-click, so they're left alone. If Trackpad settings use a three-finger tap for Look Up, both will happen.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                HStack {
+                    Text("Claude corner")
+                    Spacer()
+                    Menu("Set Up…") {
+                        Button("Top Left Corner") { claudeCorner("topLeft") }
+                        Button("Top Right Corner") { claudeCorner("topRight") }
+                    }
+                    .fixedSize()
+                }
+            } footer: {
+                Text("Uses the shortcuts set in the Claude app: tap for Quick Entry, double-tap for a new chat, press and hold to dictate into Claude — lift to send. Replaces that corner's actions.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Top left corner") {
                 ActionEditor(title: "Tap", action: $model.config.topLeftTap, model: model)
                 ActionEditor(title: "Double-tap", action: $model.config.topLeft, model: model)
@@ -386,6 +400,15 @@ private struct StripTab: View {
 
 /// What a gesture does: the basic actions, then every switched-on plugin's actions listed
 /// under the plugin's name, all in one menu.
+extension StripTab {
+    func claudeCorner(_ corner: String) {
+        do { try ClaudeApp.applyCorner(corner, to: &model.config) }
+        catch {
+            let a = NSAlert(); a.messageText = "Couldn't set up the Claude corner"; a.informativeText = "\(error)"; a.runModal()
+        }
+    }
+}
+
 private struct ActionEditor: View {
     let title: String
     @Binding var action: Action
