@@ -34,26 +34,52 @@ enum Keys {
 
     @discardableResult
     static func combo(_ spec: String) -> Bool {
+        hold(spec, down: true) && hold(spec, down: false)
+    }
+
+    /// Presses (down) or lets go of a combination. A combination of modifiers alone, like
+    /// "fn" or "ctrl+option", is sent as the modifier keys themselves (for push-to-talk
+    /// dictation hot keys).
+    @discardableResult
+    static func hold(_ spec: String, down: Bool) -> Bool {
         var flags: CGEventFlags = []
         var code: CGKeyCode?
+        var lastModifier: CGKeyCode?
         for part in spec.lowercased().split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces) }) {
-            switch part {
-            case "cmd", "command": flags.insert(.maskCommand)
-            case "ctrl", "control": flags.insert(.maskControl)
-            case "opt", "option", "alt": flags.insert(.maskAlternate)
-            case "shift": flags.insert(.maskShift)
-            case "fn": flags.insert(.maskSecondaryFn)
-            default: code = keyCodes[part]
-            }
+            if let (flag, key) = modifiers[part] { flags.insert(flag); lastModifier = key }
+            else if let c = keyCodes[part] { code = c }
+            else { return false }
         }
-        guard let code else { return false }
         let src = CGEventSource(stateID: .hidSystemState)
-        for down in [true, false] {
+        if let code {
             let ev = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
             ev?.flags = flags
             ev?.post(tap: .cghidEventTap)
+            return true
         }
+        guard let lastModifier, let ev = CGEvent(keyboardEventSource: src, virtualKey: lastModifier, keyDown: down) else { return false }
+        ev.type = .flagsChanged
+        ev.flags = down ? flags : []
+        ev.post(tap: .cghidEventTap)
         return true
+    }
+
+    private static let modifiers: [String: (CGEventFlags, CGKeyCode)] = [
+        "cmd": (.maskCommand, 55), "command": (.maskCommand, 55),
+        "ctrl": (.maskControl, 59), "control": (.maskControl, 59),
+        "opt": (.maskAlternate, 58), "option": (.maskAlternate, 58), "alt": (.maskAlternate, 58),
+        "shift": (.maskShift, 56), "fn": (.maskSecondaryFn, 63),
+    ]
+
+    /// "fn" or "ctrl+option" for a recorded press of modifiers alone.
+    static func spec(modifiers m: NSEvent.ModifierFlags) -> String? {
+        var parts: [String] = []
+        if m.contains(.function) { parts.append("fn") }
+        if m.contains(.control) { parts.append("ctrl") }
+        if m.contains(.option) { parts.append("option") }
+        if m.contains(.shift) { parts.append("shift") }
+        if m.contains(.command) { parts.append("cmd") }
+        return parts.isEmpty ? nil : parts.joined(separator: "+")
     }
 
     // ANSI virtual key codes (Carbon kVK_*).

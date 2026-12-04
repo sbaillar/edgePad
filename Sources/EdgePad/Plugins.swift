@@ -50,6 +50,9 @@ enum Plugins {
     /// it changes (its modification time, which moves when a file is added, removed or saved by
     /// an editor), or on Settings → Plugins → Reload.
     static var all: [EdgePlugin] { builtIn + scripts() }
+    /// Plugins switched off in Settings → Plugins: hidden from the action lists and not run.
+    static var disabled: Set<String> = []
+    static var enabled: [EdgePlugin] { all.filter { !disabled.contains($0.id) } }
 
     private static var cache: (stamp: timespec, plugins: [ScriptPlugin])?
     private static let cacheLock = NSLock()
@@ -74,6 +77,10 @@ enum Plugins {
     static func run(_ action: Action) {
         guard let (plugin, a) = resolve(action.value) else {
             NSLog("EdgePad: plugin action not found: %@", action.value ?? "nil")
+            return
+        }
+        guard !disabled.contains(plugin.id) else {
+            HUD.shared.show(title: plugin.name, symbol: "puzzlepiece.extension", level: nil, detail: "Plugin is switched off")
             return
         }
         Task { @MainActor in

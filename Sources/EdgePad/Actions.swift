@@ -26,6 +26,51 @@ enum Actions {
             }
         case .app:
             if let v = action.value, !v.isEmpty { toggleApp(v) }
+        case .pressRelease:
+            press(action); release(action)
+        }
+    }
+
+    // MARK: press and hold
+
+    /// When the press keys will have been sent (after bringing the app forward), so the
+    /// release never overtakes them.
+    private static var pressDone = DispatchTime.now()
+
+    /// A Press-and-hold slot fired: a pressRelease action brings its app forward and sends
+    /// (or holds down) its press keys; any other action just runs.
+    static func press(_ a: Action) {
+        guard a.type == .pressRelease else { run(a); return }
+        let keys = a.value ?? "", holdDown = a.params?["holdDown"] == "1"
+        let send = {
+            guard !keys.isEmpty else { return }
+            if !(holdDown ? Keys.hold(keys, down: true) : Keys.combo(keys)) { NSLog("EdgePad: can't parse keys '%@'", keys) }
+        }
+        var wait = 0.0
+        if let id = a.with, !id.isEmpty {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
+                if !app.isActive { app.activate(); wait = 0.25 }
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                wait = 1.5                                          // let it start
+            }
+        }
+        pressDone = .now() + wait
+        if wait == 0 { send() } else { DispatchQueue.main.asyncAfter(deadline: pressDone, execute: send) }
+    }
+
+    /// The finger lifted: let go of held keys, then (after the delay) send the release keys,
+    /// one combination after another.
+    static func release(_ a: Action) {
+        guard a.type == .pressRelease else { return }
+        let start = max(pressDone + 0.05, .now())
+        DispatchQueue.main.asyncAfter(deadline: start) {
+            if a.params?["holdDown"] == "1", let keys = a.value { Keys.hold(keys, down: false) }
+        }
+        let delay = min(max(Double(a.params?["delay"] ?? "") ?? 0, 0), 10)
+        let combos = (a.params?["release"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        for (i, c) in combos.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: start + delay + 0.12 * Double(i)) { Keys.combo(c) }
         }
     }
 

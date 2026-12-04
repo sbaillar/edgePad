@@ -8,12 +8,14 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 |---|---|---|
 | Right edge | slide up/down | volume (1/2/5/10% steps + on-screen indicator) |
 | Left edge | slide up/down | display brightness (built-in screens only) |
-| Bottom strip | swipe left/right · tap | previous/next track · play/pause |
-| Top corners | tap · double-tap | your actions (each corner has both) |
+| Bottom strip | swipe left/right · tap · press and hold | previous/next track · play/pause · your action |
+| Top strip (off by default) | swipe left/right · tap · press and hold | your actions |
+| Top corners | tap · double-tap · press and hold | your actions |
 | Anywhere | 3- or 4-finger tap · double-tap | your actions |
 
 Actions: mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
-shell command, or a **plugin**: System (lock screen, display off, sleep…), Home Assistant,
+shell command, **keys on press and release** (press-and-hold slots: e.g. start dictation in
+an app on press, send Return on lift, like a Stream Deck push-to-talk button), or a **plugin**: System (lock screen, display off, sleep…), Home Assistant,
 Apple Home, Microsoft Teams, Zoom, Slack, or your own.
 
 - A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
@@ -21,7 +23,8 @@ Apple Home, Microsoft Teams, Zoom, Slack, or your own.
 - Hold **Shift+Option** while sliding for fine (1%) steps.
 - The pointer freezes during a slide and returns to where it was.
 - Haptic feedback on Force Touch trackpads, chosen separately for volume/brightness steps,
-  media controls, and plugins and other actions.
+  media controls, and plugins and other actions, with a strength from 1 to 10 (EdgePad
+  drives the trackpad's haptic motor directly, so it can click harder than macOS's own).
 - **⌃⌥⌘P** pauses or resumes all gestures (also in the menu).
 
 ## Screenshots
@@ -79,16 +82,29 @@ Menu bar icon → **Settings…** (⌘,):
   Shift+Option), display brightness, keyboard backlight, or
   a custom control whose up/down steps run keyboard shortcuts, Shortcuts, or shell
   commands (`$EDGEPAD_DIRECTION` = up/down, `$EDGEPAD_FINE` = 1 with Shift+Option).
-- **Strip & Corners** — actions for the bottom strip (swipe left/right, tap), three- and
-  four-finger taps and double-taps anywhere, and each top corner's tap and double-tap. With
-  both a tap and a double-tap set, the tap waits 0.4 s to rule out a double-tap. (Two-finger
-  taps are macOS's right-click, so EdgePad leaves them alone.)
-- **Plugins** — Home Assistant connection, script plugins folder.
-- **General** — on/off (⌃⌥⌘P), haptics by kind, open at login, automatic updates, Accessibility status.
+- **Zones** also sets the bottom strip's width (centred; the side edges reach the bottom
+  where it doesn't) and the top strip's height.
+- **Strips & Corners** — actions for the bottom and top strips (swipe left/right, tap, press
+  and hold), three- and four-finger taps and double-taps anywhere, and each top corner's
+  tap, double-tap and press-and-hold. With both a tap and a double-tap set, the tap waits
+  0.4 s to rule out a double-tap. Press and hold starts after 0.35 s of keeping still and
+  ends when you lift. (Two-finger taps are macOS's right-click, so EdgePad leaves them alone.)
+  Every action menu lists the basic actions, then each switched-on plugin by name.
+- **Plugins** — switch each plugin on or off, Home Assistant connection, script plugins folder.
+- **General** — on/off (⌃⌥⌘P), haptics by kind and strength (1–10), open at login, automatic updates, Accessibility status.
 
 ## Plugins
 
-Choose **Plugin** as an action, then the plugin and what it should do.
+Every action menu lists each switched-on plugin by name, with its actions under it
+(e.g. **Microsoft Teams → Mute / Unmute**). Switch off the ones you don't use in Settings →
+Plugins.
+
+### Keys on press and release (dictation)
+
+For a press-and-hold slot: optionally bring an app forward, send the **press** keys (or keep
+them held down, for push-to-talk dictation like holding `fn`), and when you lift, let go,
+wait the delay you set for the text to land, then send the **release** keys, e.g. `Return`
+to send the message. Several release keys run one after another (`⌃⌥D, then ↩`).
 
 | Plugin | Actions |
 |---|---|

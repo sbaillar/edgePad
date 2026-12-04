@@ -7,7 +7,7 @@ import AppKit
 /// finger, a sideways move on a side edge, or a physical click (before the slide has
 /// started) hands the touch back to macOS untouched.
 final class GestureEngine {
-    enum Zone: Equatable { case left, right, bottom, corner(String) }
+    enum Zone: Equatable { case left, right, bottom, top, corner(String) }
 
     private struct Track {
         let device: UInt
@@ -21,6 +21,7 @@ final class GestureEngine {
         var fired = false              // media swipe already skipped a track
         var lastTime: Double           // time of the last frame from its pad
         let size: Double               // contact size (ellipse major axis) when it landed
+        var held: Action?              // press-and-hold fired: this runs its release on lift
     }
 
     private let lock = NSLock()
@@ -61,12 +62,16 @@ final class GestureEngine {
     // Tunables, in millimetres and seconds.
     private let commitMM = 2.0, abandonMM = 3.0, stepMM = 4.0
     private let swipeMM = 12.0, tapMM = 3.0, tapTime = 0.3, doubleTapGap = 0.4
+    /// A finger kept still this long in a zone with a Press-and-hold action holds.
+    private let holdTime = 0.35
 
     var config: Config {
         get { lock.lock(); defer { lock.unlock() }; return cfg }
         set {
             lock.lock(); cfg = newValue; if !newValue.enabled { endTrack() }; lock.unlock()
             Haptics.steps = newValue.haptics; Haptics.media = newValue.hapticMedia; Haptics.actions = newValue.hapticActions
+            Haptics.strength = newValue.hapticStrength
+            Plugins.disabled = Set(newValue.disabledPlugins)
         }
     }
 
@@ -121,6 +126,16 @@ final class GestureEngine {
         let dx = c.x - t.startX, dy = c.y - t.startY
         t.maxMove = max(t.maxMove, hypot(dx, dy))
         let settled = f.time - t.startTime >= settleTime
+        if t.held != nil { track = t; return }                  // holding: nothing else until the lift
+        if !t.committed, f.time - t.startTime >= holdTime, t.maxMove < tapMM * 1.5,
+           let hold = holdAction(t.zone), hold.type != .none {  // press and hold
+            t.held = hold
+            track = t
+            let device = t.device
+            NSLog("EdgePad: hold -> %@", hold.type.rawValue)
+            main { Haptics.action(hold, device); Actions.press(hold) }
+            return
+        }
         if !t.committed && f.time - t.startTime > restAfter {   // resting there, not sliding
             endTrack(); lastForeign[f.device] = f.time; return
         }
@@ -132,15 +147,16 @@ final class GestureEngine {
                 if abs(dy) >= commitMM && settled { commit(&t); t.stepY = t.startY }
             }
             if t.committed { steps(&t, y: c.y) }
-        case .bottom:
+        case .bottom, .top:
             if !t.committed {
-                if abs(dy) > 6 && abs(dy) > abs(dx) { endTrack(); return }             // pointer move up
+                if abs(dy) > 6 && abs(dy) > abs(dx) { endTrack(); return }             // pointer move off the strip
                 if abs(dx) > abandonMM && abs(dx) > abs(dy) && settled { commit(&t) }
             }
             if t.committed && !t.fired && abs(dx) >= swipeMM {
                 t.fired = true
-                let action = dx > 0 ? cfg.swipeRight : cfg.swipeLeft
-                if action.type != .none { main { Haptics.action(action); Actions.run(action) } }
+                let top = t.zone == .top, device = t.device
+                let action = dx > 0 ? (top ? cfg.topSwipeRight : cfg.swipeRight) : (top ? cfg.topSwipeLeft : cfg.swipeLeft)
+                if action.type != .none { main { Haptics.action(action, device); Actions.run(action) } }
             }
         case .corner:
             if t.maxMove > tapMM * 1.5 { endTrack(); return }
@@ -153,10 +169,11 @@ final class GestureEngine {
     static func zone(_ cfg: Config, nx: Double, ny: Double, aspect: Double) -> Zone? {
         let cw = cfg.cornerSize, ch = cfg.cornerSize * aspect
         if ny > 1 - ch {
-            if nx < cw, cfg.topLeft.type != .none || cfg.topLeftTap.type != .none { return .corner("topLeft") }
-            if nx > 1 - cw, cfg.topRight.type != .none || cfg.topRightTap.type != .none { return .corner("topRight") }
+            if nx < cw, [cfg.topLeft, cfg.topLeftTap, cfg.topLeftHold].contains(where: { $0.type != .none }) { return .corner("topLeft") }
+            if nx > 1 - cw, [cfg.topRight, cfg.topRightTap, cfg.topRightHold].contains(where: { $0.type != .none }) { return .corner("topRight") }
         }
-        if cfg.mediaStrip && ny < cfg.bottomHeight { return .bottom }
+        if cfg.topStrip && ny > 1 - cfg.topHeight { return .top }
+        if cfg.mediaStrip && ny < cfg.bottomHeight && abs(nx - 0.5) <= cfg.bottomWidth / 2 { return .bottom }
         if cfg.bottomQuarterOnly && ny > 0.25 { return nil }
         if nx < cfg.leftWidth, cfg.leftEdge.kind != .none { return .left }
         if nx > 1 - cfg.rightWidth, cfg.rightEdge.kind != .none { return .right }
@@ -165,6 +182,15 @@ final class GestureEngine {
 
     private func zone(nx: Double, ny: Double, aspect: Double) -> Zone? {
         GestureEngine.zone(cfg, nx: nx, ny: ny, aspect: aspect)
+    }
+
+    private func holdAction(_ z: Zone) -> Action? {
+        switch z {
+        case .bottom: cfg.bottomHold
+        case .top: cfg.topHold
+        case .corner(let name): name == "topLeft" ? cfg.topLeftHold : cfg.topRightHold
+        case .left, .right: nil
+        }
     }
 
     // MARK: live touch for the settings diagram
@@ -199,18 +225,23 @@ final class GestureEngine {
         while abs(y - t.stepY) >= size {
             let up = y > t.stepY
             t.stepY += up ? size : -size
-            main { Controls.step(control, up: up, fine: fine); Haptics.step() }
+            let device = t.device
+            main { Controls.step(control, up: up, fine: fine); Haptics.step(device) }
         }
     }
 
     private func lift(_ t: Track, at time: Double) {
-        let isTap = !t.committed && time - t.startTime < tapTime && t.maxMove < tapMM
+        let isTap = t.held == nil && !t.committed && time - t.startTime < tapTime && t.maxMove < tapMM
         if isTap { learnFinger(t.size) }
+        let device = t.device
+        let stripTap = t.zone == .top ? cfg.topTap : cfg.tap
         switch t.zone {
-        case .bottom where isTap && cfg.tap.type != .none:
-            let action = cfg.tap
-            main { Haptics.action(action); Actions.run(action) }
+        case .bottom, .top:
+            guard isTap, stripTap.type != .none else { break }
+            main { Haptics.action(stripTap, device); Actions.run(stripTap) }
             swallowUntil = CFAbsoluteTimeGetCurrent() + 0.3
+        case .corner where t.held != nil:
+            break                                                   // the release runs in endTrack
         case .corner(let name) where !isTap:
             NSLog("EdgePad: %@ touch not a tap (%.2fs, moved %.1fmm)", name, time - t.startTime, t.maxMove)
         case .corner(let name) where isTap:
@@ -220,10 +251,10 @@ final class GestureEngine {
             if let last = lastTap, last.corner == name, time - last.time < doubleTapGap {
                 lastTap = nil                                       // second tap: the pending single is cancelled
                 NSLog("EdgePad: %@ double-tap -> %@", name, double.type.rawValue)
-                main { Haptics.action(double); Actions.run(double) }
+                main { Haptics.action(double, device); Actions.run(double) }
             } else if double.type == .none {
                 NSLog("EdgePad: %@ tap -> %@", name, single.type.rawValue)   // no double-tap: no need to wait
-                main { Haptics.action(single); Actions.run(single) }
+                main { Haptics.action(single, device); Actions.run(single) }
             } else {
                 lastTap = (name, time)
                 if single.type != .none {                           // wait to see if a second tap comes
@@ -236,7 +267,7 @@ final class GestureEngine {
                         self.lock.unlock()
                         guard still else { return }
                         NSLog("EdgePad: %@ tap -> %@", name, single.type.rawValue)
-                        DispatchQueue.main.async { Haptics.action(single); Actions.run(single) }
+                        DispatchQueue.main.async { Haptics.action(single, device); Actions.run(single) }
                     }
                 }
             }
@@ -261,7 +292,7 @@ final class GestureEngine {
             if f.contacts.isEmpty {
                 multi = nil
                 if m.fingers >= 3, f.time - m.start < 0.35, m.maxMove < tapMM * 1.5, modifierHeld() {
-                    multiTap(fingers: min(m.fingers, 4), time: f.time)
+                    multiTap(fingers: min(m.fingers, 4), time: f.time, device: m.device)
                 }
             } else {
                 multi = m
@@ -276,7 +307,7 @@ final class GestureEngine {
 
     /// Same rules as the corners: with only a tap set it runs at once; with a double-tap set
     /// too, the tap waits `doubleTapGap` for a second one.
-    private func multiTap(fingers: Int, time: Double) {
+    private func multiTap(fingers: Int, time: Double, device: UInt) {
         let single = fingers == 3 ? cfg.threeFingerTap : cfg.fourFingerTap
         let double = fingers == 3 ? cfg.threeFingerDoubleTap : cfg.fourFingerDoubleTap
         guard single.type != .none || double.type != .none else { return }
@@ -284,10 +315,10 @@ final class GestureEngine {
         if let last = lastMultiTap, last.fingers == fingers, time - last.time < doubleTapGap, double.type != .none {
             lastMultiTap = nil
             NSLog("EdgePad: %d-finger double-tap -> %@", fingers, double.type.rawValue)
-            main { Haptics.action(double); Actions.run(double) }
+            main { Haptics.action(double, device); Actions.run(double) }
         } else if double.type == .none {
             NSLog("EdgePad: %d-finger tap -> %@", fingers, single.type.rawValue)
-            main { Haptics.action(single); Actions.run(single) }
+            main { Haptics.action(single, device); Actions.run(single) }
         } else {
             lastMultiTap = (fingers, time)
             guard single.type != .none else { return }
@@ -300,7 +331,7 @@ final class GestureEngine {
                 self.lock.unlock()
                 guard still else { return }
                 NSLog("EdgePad: %d-finger tap -> %@", fingers, single.type.rawValue)
-                DispatchQueue.main.async { Haptics.action(single); Actions.run(single) }
+                DispatchQueue.main.async { Haptics.action(single, device); Actions.run(single) }
             }
         }
     }
@@ -312,6 +343,10 @@ final class GestureEngine {
     }
 
     private func endTrack() {
+        if let hold = track?.held {                                 // lifted (or interrupted): let go
+            NSLog("EdgePad: release -> %@", hold.type.rawValue)
+            main { Actions.release(hold) }
+        }
         if let t = track, t.committed {
             if let p = savedCursor { CGWarpMouseCursorPosition(p) }  // undo the pre-commit drift,
             CGAssociateMouseAndMouseCursorPosition(1)               // then release (avoids a post-warp stall)
@@ -410,19 +445,41 @@ final class GestureEngine {
 }
 
 /// Force Touch trackpad clicks, felt while a finger is on the pad. Each kind can be off.
+/// Main thread.
 enum Haptics {
     static var steps = true, media = true, actions = false
-    static func step() { if steps { tick() } }
+    /// 1 (faint) ... 10 (strong).
+    static var strength = 6
+    /// Each pad's motor (by device), opened by Multitouch.
+    static var actuators: [UInt: CFTypeRef] = [:]
+
+    static func step(_ device: UInt?) { if steps { tick(device) } }
     /// For a gesture that runs `a`: media controls tick if `media`, everything else
     /// (plugins, apps, keys, shortcuts) if `actions`.
-    static func action(_ a: Action) {
+    static func action(_ a: Action, _ device: UInt?) {
         switch a.type {
         case .none: return
-        case .playPause, .next, .previous, .mute: if media { tick() }
-        default: if actions { tick() }
+        case .playPause, .next, .previous, .mute: if media { tick(device) }
+        default: if actions { tick(device) }
         }
     }
-    private static func tick() {
+
+    /// The motor's click patterns, faint to strong; 10 adds a second strong click.
+    private static let ladder: [Int32] = [1, 2, 3, 3, 4, 4, 5, 6, 6, 6]
+
+    /// One click at `strength` on the pad being touched (nil: every pad, for the Settings
+    /// preview); macOS's standard click if the motor can't be driven directly.
+    static func tick(_ device: UInt?, strength level: Int? = nil) {
+        let level = min(max(level ?? strength, 1), 10)
+        let targets = device.flatMap { actuators[$0] }.map { [$0] } ?? Array(actuators.values)
+        guard let actuate = Multitouch.actuate, !targets.isEmpty else { return fallback() }
+        for act in targets { _ = actuate(act, ladder[level - 1], 0, 1.0, 2.0) }
+        if level == 10 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { for act in targets { _ = actuate(act, 6, 0, 1.0, 2.0) } }
+        }
+    }
+
+    private static func fallback() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 }

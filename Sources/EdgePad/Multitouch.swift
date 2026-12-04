@@ -44,6 +44,10 @@ final class Multitouch {
     private typealias Start = @convention(c) (MTDeviceRef, Int32) -> Int32
     private typealias Stop = @convention(c) (MTDeviceRef) -> Int32
     private typealias Dims = @convention(c) (MTDeviceRef, UnsafeMutablePointer<Int32>, UnsafeMutablePointer<Int32>) -> Int32
+    private typealias DeviceID = @convention(c) (MTDeviceRef, UnsafeMutablePointer<UInt64>) -> Int32
+    private typealias ActuatorCreate = @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
+    private typealias ActuatorOpen = @convention(c) (CFTypeRef) -> Int32
+    typealias ActuatorActuate = @convention(c) (CFTypeRef, Int32, UInt32, Float, Float) -> Int32
 
     private let createList: CreateList
     private let register: Register
@@ -51,6 +55,10 @@ final class Multitouch {
     private let start: Start
     private let stop: Stop
     private let dims: Dims?
+    private let deviceID: DeviceID?
+    private let actuatorCreate: ActuatorCreate?
+    private let actuatorOpen: ActuatorOpen?
+    static var actuate: ActuatorActuate?
     private var devices: [MTDeviceRef] = []
     private var list: CFArray?
 
@@ -71,12 +79,17 @@ final class Multitouch {
         start = unsafeBitCast(s, to: Start.self)
         stop = unsafeBitCast(t, to: Stop.self)
         dims = dlsym(h, "MTDeviceGetSensorSurfaceDimensions").map { unsafeBitCast($0, to: Dims.self) }
+        deviceID = dlsym(h, "MTDeviceGetDeviceID").map { unsafeBitCast($0, to: DeviceID.self) }
+        actuatorCreate = dlsym(h, "MTActuatorCreateFromDeviceID").map { unsafeBitCast($0, to: ActuatorCreate.self) }
+        actuatorOpen = dlsym(h, "MTActuatorOpen").map { unsafeBitCast($0, to: ActuatorOpen.self) }
+        Multitouch.actuate = dlsym(h, "MTActuatorActuate").map { unsafeBitCast($0, to: ActuatorActuate.self) }
     }
 
     /// Start every trackpad (built-in and Magic Trackpad). Safe to call again after wake
     /// or when a trackpad connects: it stops the old devices first.
     func restart() {
         stopAll()
+        Haptics.actuators.removeAll()
         guard let list = createList()?.takeRetainedValue() else { return }
         self.list = list                    // keeps the device refs alive while they're in use
         for i in 0..<CFArrayGetCount(list) {
@@ -87,6 +100,12 @@ final class Multitouch {
                 Multitouch.sizesLock.lock()
                 Multitouch.sizes[UInt(bitPattern: dev)] = (Double(w) / 100, Double(hgt) / 100)
                 Multitouch.sizesLock.unlock()
+            }
+            // The pad's haptic motor, driven directly so the strength can be set.
+            var id: UInt64 = 0
+            if let deviceID, let actuatorCreate, let actuatorOpen, deviceID(dev, &id) == 0,
+               let act = actuatorCreate(id)?.takeRetainedValue(), actuatorOpen(act) == 0 {
+                Haptics.actuators[UInt(bitPattern: dev)] = act
             }
             register(dev, contactCallback)
             _ = start(dev, 0)

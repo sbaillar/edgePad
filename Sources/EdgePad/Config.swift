@@ -3,12 +3,15 @@ import Foundation
 /// A one-shot action: bottom-strip swipes/tap and top-corner double-taps.
 struct Action: Codable, Equatable, Hashable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case none, plugin, mute, playPause, next, previous, app, url, keys, shortcut, shell
+        case none, plugin, mute, playPause, next, previous, app, url, keys, shortcut, shell, pressRelease
         var id: String { rawValue }
+        /// The kinds offered for an ordinary slot (Press-and-hold slots add `pressRelease`;
+        /// plugin actions are listed by plugin).
+        static let oneShot: [Kind] = [.none, .mute, .playPause, .next, .previous, .app, .url, .keys, .shortcut, .shell]
         var label: String {
             switch self {
             case .none: "Nothing"
-            case .plugin: "Plugin (System, Home, …)"
+            case .plugin: "Plugin"
             case .mute: "Mute Microphone"
             case .playPause: "Play / Pause"
             case .next: "Next Track"
@@ -18,17 +21,20 @@ struct Action: Codable, Equatable, Hashable {
             case .keys: "Keyboard Shortcut"
             case .shortcut: "Run Shortcut"
             case .shell: "Shell Command"
+            case .pressRelease: "Keys on Press and Release (dictation)"
             }
         }
     }
     var type: Kind
-    /// mute: microphone UID (empty = current input) · plugin: "<plugin>/<action>" · app: bundle id or .app path · url: URL · keys: "cmd+shift+4" · shortcut: name · shell: command
+    /// mute: microphone UID (empty = current input) · plugin: "<plugin>/<action>" · app: bundle id or .app path · url: URL · keys: "cmd+shift+4" · shortcut: name · shell: command · pressRelease: keys sent on press
     var value: String?
-    /// url: bundle id of the browser/app to open it with
+    /// url: bundle id of the browser/app to open it with · pressRelease: app brought forward first (optional)
     var with: String?
     /// mute only: name of the microphone in `value`, shown when it isn't connected
     var deviceName: String?
-    /// plugin: the action's options (value is "<plugin>/<action>")
+    /// plugin: the action's options (value is "<plugin>/<action>") · pressRelease: "release"
+    /// (keys sent on lift, comma-separated for several), "delay" (seconds before them),
+    /// "holdDown" ("1": keep the press keys held down until the lift)
     var params: [String: String]?
 
     static let none = Action(type: .none)
@@ -103,6 +109,8 @@ struct Config: Codable, Equatable {
     var leftWidth = 0.10
     var rightWidth = 0.10
     var bottomHeight = 0.10
+    var bottomWidth = 1.0                 // fraction of the bottom edge the strip covers, centred
+    var topHeight = 0.08
     var cornerSize = 0.15
     var sensitivity = 1.0
     var bottomQuarterOnly = false
@@ -110,6 +118,8 @@ struct Config: Codable, Equatable {
     var haptics = true                 // volume / brightness steps
     var hapticMedia = true             // play/pause, next, previous, mute
     var hapticActions = false          // plugins and other actions
+    var hapticStrength = 6             // 1...10
+    var disabledPlugins: [String] = [] // plugin ids switched off in Settings → Plugins
     var autoUpdate = true
     var rightEdge = SlideControl.volume
     var leftEdge = SlideControl.brightness
@@ -117,11 +127,20 @@ struct Config: Codable, Equatable {
     var swipeLeft = Action(type: .previous)
     var swipeRight = Action(type: .next)
     var tap = Action(type: .playPause)
+    var bottomHold = Action.none
+    // Top strip, between the corners: off until switched on.
+    var topStrip = false
+    var topSwipeLeft = Action.none
+    var topSwipeRight = Action.none
+    var topTap = Action.none
+    var topHold = Action.none
     // Corners: topLeft/topRight are the double-tap actions (their original keys), *Tap the single tap.
     var topLeft = Action(type: .mute)
     var topRight = Action.none
     var topLeftTap = Action.none
     var topRightTap = Action.none
+    var topLeftHold = Action.none
+    var topRightHold = Action.none
     // Taps with several fingers anywhere on the pad (two-finger taps are macOS's right-click).
     var threeFingerTap = Action.none
     var threeFingerDoubleTap = Action.none
@@ -139,6 +158,8 @@ struct Config: Codable, Equatable {
         leftWidth = Config.clampZone(get(.leftWidth, d.leftWidth))
         rightWidth = Config.clampZone(get(.rightWidth, d.rightWidth))
         bottomHeight = Config.clampZone(get(.bottomHeight, d.bottomHeight))
+        bottomWidth = min(max(get(.bottomWidth, d.bottomWidth), Config.widthRange.lowerBound), 1)
+        topHeight = Config.clampZone(get(.topHeight, d.topHeight))
         cornerSize = Config.clampZone(get(.cornerSize, d.cornerSize))
         sensitivity = min(max(get(.sensitivity, d.sensitivity), 0.25), 4)
         bottomQuarterOnly = get(.bottomQuarterOnly, d.bottomQuarterOnly)
@@ -146,6 +167,8 @@ struct Config: Codable, Equatable {
         haptics = get(.haptics, d.haptics)
         hapticMedia = get(.hapticMedia, d.hapticMedia)
         hapticActions = get(.hapticActions, d.hapticActions)
+        hapticStrength = min(max(get(.hapticStrength, d.hapticStrength), 1), 10)
+        disabledPlugins = get(.disabledPlugins, d.disabledPlugins)
         autoUpdate = get(.autoUpdate, d.autoUpdate)
         rightEdge = get(.rightEdge, d.rightEdge)
         leftEdge = get(.leftEdge, d.leftEdge)
@@ -153,10 +176,18 @@ struct Config: Codable, Equatable {
         swipeLeft = get(.swipeLeft, d.swipeLeft)
         swipeRight = get(.swipeRight, d.swipeRight)
         tap = get(.tap, d.tap)
+        bottomHold = get(.bottomHold, d.bottomHold)
+        topStrip = get(.topStrip, d.topStrip)
+        topSwipeLeft = get(.topSwipeLeft, d.topSwipeLeft)
+        topSwipeRight = get(.topSwipeRight, d.topSwipeRight)
+        topTap = get(.topTap, d.topTap)
+        topHold = get(.topHold, d.topHold)
         topLeft = get(.topLeft, d.topLeft)
         topRight = get(.topRight, d.topRight)
         topLeftTap = get(.topLeftTap, d.topLeftTap)
         topRightTap = get(.topRightTap, d.topRightTap)
+        topLeftHold = get(.topLeftHold, d.topLeftHold)
+        topRightHold = get(.topRightHold, d.topRightHold)
         threeFingerTap = get(.threeFingerTap, d.threeFingerTap)
         threeFingerDoubleTap = get(.threeFingerDoubleTap, d.threeFingerDoubleTap)
         fourFingerTap = get(.fourFingerTap, d.fourFingerTap)
@@ -164,6 +195,7 @@ struct Config: Codable, Equatable {
     }
 
     static let zoneRange = 0.03...0.35
+    static let widthRange = 0.2...1.0
     static func clampZone(_ v: Double) -> Double { min(max(v, zoneRange.lowerBound), zoneRange.upperBound) }
 
     static let url: URL = {

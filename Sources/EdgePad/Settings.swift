@@ -55,12 +55,12 @@ struct SettingsView: View {
         TabView(selection: $tab) {
             ZonesTab(model: model).tabItem { Label("Zones", systemImage: "rectangle.dashed") }.tag("zones")
             EdgesTab(model: model).tabItem { Label("Edges", systemImage: "arrow.up.and.down") }.tag("edges")
-            StripTab(model: model).tabItem { Label("Strip & Corners", systemImage: "hand.tap") }.tag("strip")
-            PluginsTab().tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
+            StripTab(model: model).tabItem { Label("Strips & Corners", systemImage: "hand.tap") }.tag("strip")
+            PluginsTab(model: model).tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
             GeneralTab(model: model).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
         }
         .padding(12)
-        .frame(width: 640, height: 600)
+        .frame(width: 660, height: 640)
         .onAppear { model.refresh() }
     }
 }
@@ -82,6 +82,10 @@ private struct ZonesTab: View {
                     zoneSlider("Left edge width", $model.config.leftWidth, color: .blue)
                     zoneSlider("Right edge width", $model.config.rightWidth, color: .green)
                     zoneSlider("Bottom strip height", $model.config.bottomHeight, color: .orange)
+                    zoneSlider("Bottom strip width", $model.config.bottomWidth, color: .orange, range: Config.widthRange)
+                    if model.config.topStrip {
+                        zoneSlider("Top strip height", $model.config.topHeight, color: .teal)
+                    }
                     zoneSlider("Corner size", $model.config.cornerSize, color: .purple)
                     Toggle("Edge slides only start in the bottom quarter", isOn: $model.config.bottomQuarterOnly)
                 }
@@ -100,6 +104,7 @@ private struct ZonesTab: View {
                         let d = Config()
                         model.config.leftWidth = d.leftWidth; model.config.rightWidth = d.rightWidth
                         model.config.bottomHeight = d.bottomHeight; model.config.cornerSize = d.cornerSize
+                        model.config.bottomWidth = d.bottomWidth; model.config.topHeight = d.topHeight
                     }
                 }
             }
@@ -107,10 +112,11 @@ private struct ZonesTab: View {
         }
     }
 
-    private func zoneSlider(_ title: String, _ value: Binding<Double>, color: Color) -> some View {
+    private func zoneSlider(_ title: String, _ value: Binding<Double>, color: Color,
+                            range: ClosedRange<Double> = Config.zoneRange) -> some View {
         LabeledContent {
             HStack {
-                Slider(value: value, in: Config.zoneRange)
+                Slider(value: value, in: range)
                 Text("\(Int((value.wrappedValue * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
             }
         } label: {
@@ -131,24 +137,32 @@ struct TrackpadDiagram: View {
             let W = size.width, H = size.height
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 14).fill(Color.secondary.opacity(0.12))
-                let sideBottom = config.mediaStrip ? config.bottomHeight : 0
-                let sideTop = config.bottomQuarterOnly ? max(0.25, sideBottom) : 1.0
+                // The bottom strip (centred, bottomWidth wide) cuts into a side edge only where they overlap.
+                let stripX = (1 - config.bottomWidth) / 2
+                let leftBottom = config.mediaStrip && stripX < config.leftWidth ? config.bottomHeight : 0
+                let rightBottom = config.mediaStrip && stripX < config.rightWidth ? config.bottomHeight : 0
+                let top = config.topStrip ? 1 - config.topHeight : 1.0
+                let leftTop = config.bottomQuarterOnly ? max(0.25, leftBottom) : top
+                let rightTop = config.bottomQuarterOnly ? max(0.25, rightBottom) : top
                 if config.leftEdge.kind != .none {
-                    zone(.blue, x: 0, y: sideBottom, w: config.leftWidth, h: sideTop - sideBottom, W: W, H: H,
+                    zone(.blue, x: 0, y: leftBottom, w: config.leftWidth, h: leftTop - leftBottom, W: W, H: H,
                          label: short(config.leftEdge))
                 }
                 if config.rightEdge.kind != .none {
-                    zone(.green, x: 1 - config.rightWidth, y: sideBottom, w: config.rightWidth, h: sideTop - sideBottom,
+                    zone(.green, x: 1 - config.rightWidth, y: rightBottom, w: config.rightWidth, h: rightTop - rightBottom,
                          W: W, H: H, label: short(config.rightEdge))
                 }
                 if config.mediaStrip {
-                    zone(.orange, x: 0, y: 0, w: 1, h: config.bottomHeight, W: W, H: H, label: "Media strip")
+                    zone(.orange, x: stripX, y: 0, w: config.bottomWidth, h: config.bottomHeight, W: W, H: H, label: "Bottom strip")
+                }
+                if config.topStrip {
+                    zone(.teal, x: 0, y: 1 - config.topHeight, w: 1, h: config.topHeight, W: W, H: H, label: "Top strip")
                 }
                 let ch = config.cornerSize * aspect
-                if let label = cornerLabel(tap: config.topLeftTap, double: config.topLeft) {
+                if let label = cornerLabel(tap: config.topLeftTap, double: config.topLeft, hold: config.topLeftHold) {
                     zone(.purple, x: 0, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: label)
                 }
-                if let label = cornerLabel(tap: config.topRightTap, double: config.topRight) {
+                if let label = cornerLabel(tap: config.topRightTap, double: config.topRight, hold: config.topRightHold) {
                     zone(.purple, x: 1 - config.cornerSize, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: label)
                 }
                 if let t = touch {
@@ -184,13 +198,15 @@ struct TrackpadDiagram: View {
             .offset(x: x * W, y: (1 - y - h) * H)
     }
 
-    private func cornerLabel(tap: Action, double: Action) -> String? {
-        switch (tap.type != .none, double.type != .none) {
-        case (true, true): "1× \(tap.type.label)\n2× \(double.type.label)"
-        case (true, false): tap.type.label
-        case (false, true): "2× \(double.type.label)"
-        case (false, false): nil
-        }
+    private func cornerLabel(tap: Action, double: Action, hold: Action) -> String? {
+        let lines = [("1× ", tap), ("2× ", double), ("Hold ", hold)].filter { $0.1.type != .none }
+        if lines.isEmpty { return nil }
+        if lines.count == 1 && lines[0].0 == "1× " { return describe(tap) }
+        return lines.map { $0.0 + describe($0.1) }.joined(separator: "\n")
+    }
+
+    private func describe(_ a: Action) -> String {
+        a.type == .plugin ? Plugins.resolve(a.value).map { $0.1.name.components(separatedBy: "  (")[0] } ?? "Plugin" : a.type.label
     }
 
     private func short(_ c: SlideControl) -> String {
@@ -209,6 +225,7 @@ struct TrackpadDiagram: View {
         case .left: .blue
         case .right: .green
         case .bottom: .orange
+        case .top: .teal
         case .corner: .purple
         case nil: .gray
         }
@@ -298,9 +315,21 @@ private struct StripTab: View {
         Form {
             Section("Bottom strip") {
                 Toggle("Enabled", isOn: $model.config.mediaStrip)
-                ActionEditor(title: "Swipe left", action: $model.config.swipeLeft, model: model)
-                ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
-                ActionEditor(title: "Tap", action: $model.config.tap, model: model)
+                if model.config.mediaStrip {
+                    ActionEditor(title: "Swipe left", action: $model.config.swipeLeft, model: model)
+                    ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
+                    ActionEditor(title: "Tap", action: $model.config.tap, model: model)
+                    ActionEditor(title: "Press and hold", action: $model.config.bottomHold, model: model, hold: true)
+                }
+            }
+            Section("Top strip — between the corners") {
+                Toggle("Enabled", isOn: $model.config.topStrip)
+                if model.config.topStrip {
+                    ActionEditor(title: "Swipe left", action: $model.config.topSwipeLeft, model: model)
+                    ActionEditor(title: "Swipe right", action: $model.config.topSwipeRight, model: model)
+                    ActionEditor(title: "Tap", action: $model.config.topTap, model: model)
+                    ActionEditor(title: "Press and hold", action: $model.config.topHold, model: model, hold: true)
+                }
             }
             Section("Taps with several fingers — anywhere on the trackpad") {
                 ActionEditor(title: "Three-finger tap", action: $model.config.threeFingerTap, model: model)
@@ -313,11 +342,13 @@ private struct StripTab: View {
             Section("Top left corner") {
                 ActionEditor(title: "Tap", action: $model.config.topLeftTap, model: model)
                 ActionEditor(title: "Double-tap", action: $model.config.topLeft, model: model)
+                ActionEditor(title: "Press and hold", action: $model.config.topLeftHold, model: model, hold: true)
             }
             Section("Top right corner") {
                 ActionEditor(title: "Tap", action: $model.config.topRightTap, model: model)
                 ActionEditor(title: "Double-tap", action: $model.config.topRight, model: model)
-                Text("With both set, a single tap waits 0.4 s to be sure it isn't a double-tap. A corner with both set to Nothing behaves like normal trackpad.")
+                ActionEditor(title: "Press and hold", action: $model.config.topRightHold, model: model, hold: true)
+                Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts after 0.35 s of keeping still and ends when you lift. A corner with everything set to Nothing behaves like normal trackpad.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -325,16 +356,36 @@ private struct StripTab: View {
     }
 }
 
+/// What a gesture does: the basic actions, then every switched-on plugin's actions listed
+/// under the plugin's name, all in one menu.
 private struct ActionEditor: View {
     let title: String
     @Binding var action: Action
     @ObservedObject var model: SettingsModel
+    /// A Press-and-hold slot: also offers Keys on Press and Release.
+    var hold = false
 
     var body: some View {
         Picker(title, selection: Binding(
-            get: { action.type },
-            set: { if $0 != action.type { action = Action(type: $0) } })) {
-            ForEach(Action.Kind.allCases) { Text($0.label).tag($0) }
+            get: { action.type == .plugin ? "plugin:" + (action.value ?? "") : action.type.rawValue },
+            set: { tag in
+                if tag.hasPrefix("plugin:") {
+                    let ref = String(tag.dropFirst(7))
+                    if action.type != .plugin || action.value != ref { action = Action(type: .plugin, value: ref) }
+                } else if let k = Action.Kind(rawValue: tag), k != action.type {
+                    action = Action(type: k)
+                }
+            })) {
+            ForEach(Action.Kind.oneShot + (hold ? [.pressRelease] : [])) { Text($0.label).tag($0.rawValue) }
+            if action.type == .plugin, let ref = action.value,
+               Plugins.resolve(ref).map({ Plugins.disabled.contains($0.0.id) }) ?? true {
+                Text("\(ref) (plugin off or missing)").tag("plugin:" + ref)
+            }
+            ForEach(Plugins.enabled, id: \.id) { p in
+                Section(p.name) {
+                    ForEach(p.actions) { a in Text(a.name).tag("plugin:\(p.id)/\(a.id)") }
+                }
+            }
         }
         switch action.type {
         case .app:
@@ -353,17 +404,28 @@ private struct ActionEditor: View {
         case .shell:
             TextField("Command", text: $action.value.orEmpty, prompt: Text("open -a Terminal"))
                 .font(.system(.body, design: .monospaced))
-        case .plugin:
-            Picker("Action", selection: Binding(
-                get: { action.value ?? "" },
-                set: { if $0 != action.value { action.value = $0.isEmpty ? nil : $0; action.params = nil } })) {
-                if Plugins.resolve(action.value) == nil { Text(action.value == nil ? "Choose…" : "\(action.value!) (missing)").tag(action.value ?? "") }
-                ForEach(Plugins.all, id: \.id) { p in
-                    Section(p.name) {
-                        ForEach(p.actions) { a in Text(a.name).tag("\(p.id)/\(a.id)") }
+        case .pressRelease:
+            LabeledContent("Bring forward app") {
+                HStack {
+                    Text(action.with.map { appName($0) } ?? "None (the app in front)")
+                        .foregroundStyle(action.with == nil ? .secondary : .primary)
+                    Button("Choose…") { if let id = pickApp() { action.with = id } }
+                    if action.with != nil {
+                        Button { action.with = nil } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless)
                     }
                 }
             }
+            KeyRecorder(title: "On press", value: $action.value.orEmpty, modifiersAlone: true)
+            Toggle("Keep these keys held down until you lift", isOn: param("holdDown", on: "1"))
+            KeyRecorder(title: "On release", value: param("release"), modifiersAlone: true, append: true)
+            Stepper(value: Binding(get: { Double(action.params?["delay"] ?? "") ?? 0 },
+                                   set: { setParam("delay", $0 == 0 ? "" : String(format: "%.1f", $0)) }),
+                    in: 0...5, step: 0.1) {
+                Text("Wait before release keys: \(action.params?["delay"] ?? "0") s")
+            }
+            Text("For dictation: press sends the dictation key (or holds it, for push-to-talk apps); lifting lets go, waits for the text to land, then sends the release keys — e.g. Return to send.")
+                .font(.caption).foregroundStyle(.secondary)
+        case .plugin:
             if let (plugin, a) = Plugins.resolve(action.value) {
                 ForEach(a.options) { option in
                     PluginOptionEditor(plugin: plugin, option: option, value: Binding(
@@ -399,11 +461,29 @@ private struct ActionEditor: View {
     }
 
     private func chooseApp() {
+        if let id = pickApp() { action.value = id }
+    }
+
+    private func pickApp() -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        action.value = Bundle(url: url)?.bundleIdentifier ?? url.path
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return Bundle(url: url)?.bundleIdentifier ?? url.path
+    }
+
+    private func param(_ key: String) -> Binding<String> {
+        Binding(get: { action.params?[key] ?? "" }, set: { setParam(key, $0) })
+    }
+
+    private func param(_ key: String, on: String) -> Binding<Bool> {
+        Binding(get: { action.params?[key] == on }, set: { setParam(key, $0 ? on : "") })
+    }
+
+    private func setParam(_ key: String, _ v: String) {
+        var p = action.params ?? [:]
+        p[key] = v.isEmpty ? nil : v
+        action.params = p.isEmpty ? nil : p
     }
 }
 
@@ -424,15 +504,24 @@ private struct ShortcutPicker: View {
 private struct KeyRecorder: View {
     let title: String
     @Binding var value: String
+    /// Also accept modifiers pressed and let go alone ("fn", "ctrl+option").
+    var modifiersAlone = false
+    /// Each recording adds to the list ("ctrl+option+d, return") instead of replacing it.
+    var append = false
     @State private var monitor: Any?
+    @State private var peak: NSEvent.ModifierFlags = []
+    @State private var adding = false
 
     var body: some View {
         LabeledContent(title) {
             HStack {
-                Button(monitor != nil ? "Press keys…" : (value.isEmpty ? "Record Shortcut" : Keys.pretty(value))) {
-                    monitor == nil ? start() : stop()
+                Button(monitor != nil ? "Press keys…" : (value.isEmpty ? "Record Keys" : pretty(value))) {
+                    monitor == nil ? start(adding: false) : stop()
                 }
                 .frame(minWidth: 140)
+                if append && !value.isEmpty && monitor == nil {
+                    Button { start(adding: true) } label: { Image(systemName: "plus.circle") }.buttonStyle(.borderless).help("Add another key after these")
+                }
                 if !value.isEmpty && monitor == nil {
                     Button { value = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless)
                 }
@@ -441,11 +530,29 @@ private struct KeyRecorder: View {
         .onDisappear { stop() }
     }
 
-    private func start() {
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+    private func pretty(_ v: String) -> String {
+        v.split(separator: ",").map { Keys.pretty($0.trimmingCharacters(in: .whitespaces)) }.joined(separator: ", then ")
+    }
+
+    private func record(_ s: String) {
+        value = adding && !value.isEmpty ? value + ", " + s : s
+        stop()
+    }
+
+    private func start(adding: Bool) {
+        self.adding = adding
+        peak = []
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { e in
+            if e.type == .flagsChanged {
+                guard modifiersAlone else { return nil }
+                let m = e.modifierFlags.intersection([.command, .option, .control, .shift, .function])
+                if m.isEmpty { if let s = Keys.spec(modifiers: peak) { record(s) } } else { peak.formUnion(m) }
+                return nil
+            }
+            peak = []                                                   // a key came: not modifiers alone
             let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
             if e.keyCode == 53 && mods.isEmpty { stop(); return nil }      // Esc alone cancels
-            if let s = Keys.spec(keyCode: e.keyCode, flags: mods) { value = s; stop() }
+            if let s = Keys.spec(keyCode: e.keyCode, flags: mods) { record(s) }
             return nil
         }
     }
@@ -491,6 +598,7 @@ private struct PluginOptionEditor: View {
 }
 
 private struct PluginsTab: View {
+    @ObservedObject var model: SettingsModel
     @State private var url = HomeAssistantPlugin.shared.url
     @State private var token = HomeAssistantPlugin.shared.token
     @State private var status: String?
@@ -498,6 +606,27 @@ private struct PluginsTab: View {
 
     var body: some View {
         Form {
+            Section {
+                ForEach(Plugins.builtIn + scripts, id: \.id) { p in
+                    Toggle(isOn: Binding(
+                        get: { !model.config.disabledPlugins.contains(p.id) },
+                        set: { on in
+                            model.config.disabledPlugins.removeAll { $0 == p.id }
+                            if !on { model.config.disabledPlugins.append(p.id) }
+                        })) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(p.name)
+                                Text(p.actions.map { $0.name.components(separatedBy: "  (")[0] }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        } icon: { Image(systemName: p.symbol) }
+                    }
+                }
+            } header: { Text("Plugins") } footer: {
+                Text("Switched-on plugins appear by name in every action menu (Strips & Corners). Switch off the ones you don't use to keep the menus short.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Home Assistant") {
                 TextField("Address", text: $url, prompt: Text("http://homeassistant.local:8123"))
                 SecureField("Access token", text: $token, prompt: Text("Long-lived access token"))
@@ -513,11 +642,7 @@ private struct PluginsTab: View {
                 }
             }
             Section("Apple Home") {
-                Text("Apple doesn't let Mac menu-bar apps control HomeKit directly. Make a Shortcut with a Home action (for example \"Office Light Off\"), then pick it under Plugin → Apple Home → Run Home Shortcut.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Built in") {
-                Text("System (lock, display off, sleep, screen saver, dark mode) · Microsoft Teams · Zoom · Slack. Choose them under Plugin in Strip & Corners.")
+                Text("Apple doesn't let Mac menu-bar apps control HomeKit directly. Make a Shortcut with a Home action (for example \"Office Light Off\"), then pick Apple Home → Run Home Shortcut in an action menu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Script plugins") {
@@ -563,8 +688,17 @@ private struct GeneralTab: View {
                 Toggle("Volume and brightness steps", isOn: $model.config.haptics)
                 Toggle("Media: play/pause, next, previous, mute", isOn: $model.config.hapticMedia)
                 Toggle("Plugins and other actions", isOn: $model.config.hapticActions)
+                LabeledContent("Strength") {
+                    HStack {
+                        Slider(value: Binding(get: { Double(model.config.hapticStrength) },
+                                              set: { model.config.hapticStrength = Int($0.rounded()) }),
+                               in: 1...10, step: 1)
+                        Text("\(model.config.hapticStrength)").monospacedDigit().frame(width: 24, alignment: .trailing)
+                    }
+                }
+                .onChange(of: model.config.hapticStrength) { _, level in Haptics.tick(nil, strength: level) }
             } header: { Text("Haptic feedback") } footer: {
-                Text("Force Touch trackpads only, and only felt while a finger is on the pad: a tap ticks as it's recognised.")
+                Text("Force Touch trackpads only, and only felt while a finger is on the pad: drag the Strength slider with the trackpad to feel each level.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Updates") {
