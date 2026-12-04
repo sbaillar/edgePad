@@ -38,7 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         // Accessibility is needed to post keys and to filter clicks. Ask once, then keep
         // checking so the app starts working the moment it is granted.
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        // The system prompt only the first time: after that the menu and Settings say it's
+        // missing, instead of a dialog on every launch and every update restart.
+        let ask = !UserDefaults.standard.bool(forKey: "askedAccessibility")
+        UserDefaults.standard.set(true, forKey: "askedAccessibility")
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: ask] as CFDictionary
         if AXIsProcessTrustedWithOptions(opts) { startTap() } else { pollForAccess() }
 
         // Trackpads stop sending frames across sleep.
