@@ -164,6 +164,10 @@ a Home action (e.g. "Office Light Off"), then choose it under Apple Home → Run
   built-in one.
 - Volume is set directly through CoreAudio (so the step size is yours) with EdgePad's own
   indicator; brightness, backlight and media are posted as the real keyboard special keys.
+- Edges only react when the trackpad is otherwise idle. Nothing starts while a button is
+  held (dragging, tap-to-drag, drag lock), within 0.4 s of other use (pointing, two-finger
+  scrolling, a drag you're re-gripping), or when a second finger joins. A slide also waits
+  80 ms before acting, so the first finger of a scroll can't nudge the volume.
 - A session event tap drops clicks/drags during a slide and the tap-to-click right after a
   corner or play/pause tap.
 

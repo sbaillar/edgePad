@@ -1,8 +1,11 @@
 import AppKit
 
 /// Turns trackpad frames into edge gestures. A gesture only starts when a single finger
-/// lands inside an edge strip; a second finger, a sideways move on a side edge, or a
-/// physical click (before the slide has started) hands the touch back to macOS untouched.
+/// lands inside an edge strip while the trackpad is otherwise idle: not during a drag (a
+/// button held), and not within a moment of other use (pointing, scrolling, dragging),
+/// so re-placing a finger mid-scroll or mid-drag never lands on an edge action. A second
+/// finger, a sideways move on a side edge, or a physical click (before the slide has
+/// started) hands the touch back to macOS untouched.
 final class GestureEngine {
     enum Zone: Equatable { case left, right, bottom, corner(String) }
 
@@ -36,6 +39,13 @@ final class GestureEngine {
     /// A frame older than this from a pad that was mid-gesture means it went away (sleep,
     /// disconnect) without a lift; the gesture is dropped.
     private let staleAfter = 0.5
+    /// Last frame, per pad, with fingers down that weren't an EdgePad gesture (pointing,
+    /// scrolling, a drag). An edge touch within `quietAfter` of it is ordinary use going on.
+    private var lastForeign: [UInt: Double] = [:]
+    private let quietAfter = 0.4
+    /// A slide or swipe commits only once the touch has been alone this long, so the first
+    /// finger of a two-finger scroll can't change the volume before the second one lands.
+    private let settleTime = 0.08
 
     /// Turns the click-filtering event tap on and off: it only needs to see clicks while a
     /// gesture is under way or a tap-to-click is due to be dropped, so the rest of the time
@@ -65,6 +75,7 @@ final class GestureEngine {
         previousIDs.removeAll()
         lastTap = nil
         lastMultiTap = nil
+        lastForeign.removeAll()
     }
 
     func handle(_ f: TouchFrame) {
@@ -79,7 +90,12 @@ final class GestureEngine {
             // Start only on a brand-new single contact: not one that slid in, and not the
             // finger left behind when one of two lifts.
             guard f.contacts.count == 1, let c = f.contacts.first, !prev.contains(c.id),
-                  modifierHeld(), let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM) else { return }
+                  f.time - (lastForeign[f.device] ?? -.infinity) > quietAfter,
+                  let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM),
+                  !buttonDown(), modifierHeld() else {
+                if !f.contacts.isEmpty { lastForeign[f.device] = f.time }   // the trackpad is in use
+                return
+            }
             track = Track(device: f.device, id: c.id, zone: zone, startX: c.x, startY: c.y,
                           startTime: f.time, lastX: c.x, lastY: c.y, lastTime: f.time)
             savedCursor = CGEvent(source: nil)?.location
@@ -91,24 +107,27 @@ final class GestureEngine {
             return
         }
         t.lastTime = f.time
-        if f.contacts.count > 1 { endTrack(); return }           // multi-finger: leave it to macOS
+        if f.contacts.count > 1 {                                // multi-finger: leave it to macOS
+            endTrack(); lastForeign[f.device] = f.time; return
+        }
         guard let c = f.contacts.first(where: { $0.id == t.id }) else { lift(t, at: f.time); return }
 
         t.lastX = c.x; t.lastY = c.y
         let dx = c.x - t.startX, dy = c.y - t.startY
         t.maxMove = max(t.maxMove, hypot(dx, dy))
+        let settled = f.time - t.startTime >= settleTime
 
         switch t.zone {
         case .left, .right:
             if !t.committed {
                 if t.maxMove > abandonMM && abs(dx) > abs(dy) { endTrack(); return }   // pointer move
-                if abs(dy) >= commitMM { commit(&t); t.stepY = c.y }
+                if abs(dy) >= commitMM && settled { commit(&t); t.stepY = t.startY }
             }
             if t.committed { steps(&t, y: c.y) }
         case .bottom:
             if !t.committed {
                 if abs(dy) > 6 && abs(dy) > abs(dx) { endTrack(); return }             // pointer move up
-                if abs(dx) > abandonMM && abs(dx) > abs(dy) { commit(&t) }
+                if abs(dx) > abandonMM && abs(dx) > abs(dy) && settled { commit(&t) }
             }
             if t.committed && !t.fired && abs(dx) >= swipeMM {
                 t.fired = true
@@ -308,6 +327,12 @@ final class GestureEngine {
 
     /// Whether the tap should be on (it re-enables itself after a timeout only then).
     var tapWanted: Bool { lock.lock(); defer { lock.unlock() }; return tapOn }
+
+    /// A mouse button is down: a drag (click-hold, tap-to-drag, drag lock) is in progress.
+    private func buttonDown() -> Bool {
+        CGEventSource.buttonState(.combinedSessionState, button: .left)
+            || CGEventSource.buttonState(.combinedSessionState, button: .right)
+    }
 
     private func modifierHeld() -> Bool {
         guard let m = cfg.requireModifier?.lowercased() else { return true }
