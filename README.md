@@ -13,7 +13,7 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 | Corners (all four) | tap · double-tap · press and hold | your actions (top left: mute) |
 | Anywhere | 3- or 4-finger tap · double-tap | your actions |
 
-Actions: mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
+Actions (see [Choosing an action](#choosing-an-action)): mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
 shell command, **keys on press and release** (press-and-hold slots: e.g. start dictation in
 an app on press, send Return on lift, like a Stream Deck push-to-talk button), or a **plugin**
 installed from this repo's catalog (Teams, Zoom, Slack, Google Meet, Spotify, Home Assistant,
@@ -36,7 +36,7 @@ Settings (menu bar icon → **Settings…**, or open EdgePad again while it runs
 |---|---|
 | ![Zones: to-scale trackpad diagram with live finger position and zone size sliders](docs/settings-zones.png) | ![Edges: what each side edge controls, with volume step size and device](docs/settings-edges.png) |
 | **Strips & Corners** | **General** |
-| ![Strip & Corners: bottom strip swipes and tap, top-corner double-tap actions](docs/settings-strip.png) | ![General: gestures, haptics, login, automatic updates, permissions](docs/settings-general.png) |
+| ![Strips & Corners: strip swipes, taps and holds, and each corner's tap, double-tap and hold](docs/settings-strip.png) | ![General: gestures, haptics, login, automatic updates, permissions](docs/settings-general.png) |
 
 ## Install
 
@@ -51,50 +51,141 @@ open it and drag **EdgePad** onto **Applications**.
 
 EdgePad isn't notarized, so the first launch is blocked: open it once, then System Settings →
 Privacy & Security → **Open Anyway**. After that it **updates itself** from GitHub releases
-(checked at launch and every 6 hours; turn off under Settings → General, or use the menu's
-**Check for Updates…**). An update is installed only if it is signed by the same certificate
+(see [Updates](#updates)). An update is installed only if it is signed by the same certificate
 as the copy you have.
 
-## Build & run from source
+## User guide
 
-```bash
-scripts/make-signing-identity.sh                 # once: a stable "EdgePad Dev" signing identity
-scripts/secure-signing-key.sh                    # once: move it to its own auto-locking keychain
-./build-app.sh                                   # → build/EdgePad.app (SIGN_ID=- for ad-hoc)
-cp -R build/EdgePad.app /Applications/ && open /Applications/EdgePad.app
-```
+### First run
 
-Releasing: `scripts/release.sh [patch|minor|major] "notes"` bumps `VERSION`, builds, makes the zip and DMG,
-updates `Casks/edgepad.rb`, tags, pushes and creates the GitHub release.
+1. Open EdgePad. A trackpad icon appears in the menu bar.
+2. Grant **Accessibility** when asked (System Settings → Privacy & Security →
+   Accessibility). Gestures start working as soon as it's granted.
+3. Slide one finger up and down the **right edge** of the trackpad: the volume changes and
+   an indicator shows the level. Swipe along the **bottom edge** to skip tracks; tap it to
+   play or pause.
+4. Open **Settings…** from the menu bar icon (or open EdgePad again while it runs) to change
+   what every zone does.
 
-Grant **Accessibility** when asked (System Settings → Privacy & Security → Accessibility);
-the app starts working as soon as it's granted. `EdgePad --probe` prints detected
-trackpads and live touch positions for 5 s — handy for checking the touch reader.
+Gestures start only when **one** finger lands **inside** a zone while you aren't otherwise
+using the trackpad, so pointing, scrolling and dragging near the edges behave as usual.
 
-## Settings
+### Settings at a glance
 
-Menu bar icon → **Settings…** (⌘,):
+| Tab | What you set |
+|---|---|
+| **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. |
+| **Edges** | What each side edge controls: volume of the current output, volume of one device (e.g. always the headphones), display brightness, keyboard backlight, or a custom control. Volume steps of 1, 2, 5 or 10%. |
+| **Strips & Corners** | The bottom and top strips (swipe left, swipe right, tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude corner** set-up. |
+| **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
+| **General** | On/off (⌃⌥⌘P), haptic feedback by kind and its strength (1–10), open at login, automatic updates and **Check Now**, Accessibility status. |
 
-- **Zones** — a to-scale trackpad diagram with the zones and your live finger position;
-  sliders for left/right edge width, bottom strip height and corner size; sensitivity;
-  optional modifier key.
-- **Edges** — what each side edge controls: current-output volume, the volume of a
-  specific device (e.g. always the headphones) with a 1/2/5/10% step (1% while holding
-  Shift+Option), display brightness, keyboard backlight, or
-  a custom control whose up/down steps run keyboard shortcuts, Shortcuts, or shell
-  commands (`$EDGEPAD_DIRECTION` = up/down, `$EDGEPAD_FINE` = 1 with Shift+Option).
-- **Zones** also sets the bottom and top strips' widths (centred; the side edges reach the
-  edge where a strip doesn't) and heights. The diagram names each zone's actual actions.
-- **Strips & Corners** — actions for the bottom and top strips (swipe left/right, tap, press
-  and hold), three- and four-finger taps and double-taps anywhere, and each corner's
-  tap, double-tap and press-and-hold. A bottom corner with an action takes over from the
-  bottom strip and side edge where they overlap; one left at Nothing stays part of them. With both a tap and a double-tap set, the tap waits
-  0.4 s to rule out a double-tap. Press and hold starts after 0.35 s of keeping still and
-  ends when you lift. (Two-finger taps are macOS's right-click, so EdgePad leaves them alone.)
-  Every action menu lists the basic actions, then each switched-on plugin by name.
-- **Plugins** — installed plugins (edit, remove), New Plugin…, the catalog by category,
-  Home Assistant connection once installed.
-- **General** — on/off (⌃⌥⌘P), haptics by kind and strength (1–10), open at login, automatic updates, Accessibility status.
+### Choosing an action
+
+Every action menu lists the basic actions first, then each installed plugin's actions under
+the plugin's name:
+
+| Action | Does |
+|---|---|
+| Mute Microphone | Mutes or unmutes a microphone (you pick which one) |
+| Play / Pause · Next Track · Previous Track | Media keys, for whatever is playing |
+| Open App | Opens an app, or hides it if it's already in front |
+| Open Link | Opens a web address |
+| Keyboard Shortcut | Presses a key combination or a sequence (see below) |
+| Run Shortcut | Runs a Shortcut from the Shortcuts app (also the way to control Apple Home) |
+| Shell Command | Runs a command in zsh |
+| Keys on Press and Release | Press-and-hold slots only: keys when you press, more keys when you lift |
+| *Plugin actions* | e.g. **Teams → Mute / Unmute**, **Claude → Ask** |
+
+**Keyboard Shortcut** keys can be one combination (`cmd+shift+4`) or a sequence: `option, option` is a
+double-tap of ⌥, and `cmd+d, wait 1.5, return` pauses between steps. Record them with the
+recorder, or pick from the list of common keystrokes (copy, paste, tabs, Mission Control,
+screenshots, dictation…).
+
+### Corners
+
+Each of the four corners has three slots: **tap**, **double-tap** and **press and hold**.
+
+- With only a tap set, it runs at once. With both a tap and a double-tap set, a single tap
+  waits 0.4 s to be sure no second tap is coming.
+- Press and hold starts after you keep still for 0.35 s and ends when you lift.
+- A corner with every slot set to Nothing is ordinary trackpad.
+- **Bottom corners** (new in 0.8) take over from the bottom strip and side edge only where
+  they overlap, and only once they have an action. Touches just after typing are ignored,
+  so a resting palm won't set them off.
+- **Corner size** is on the Zones tab; corners are square on the pad.
+
+### Claude corner
+
+Strips & Corners → **Claude corner → Set Up…**, then pick a corner. EdgePad reads the
+shortcuts set in the Claude app (Quick Entry, Voice Quick Entry, Dictation), makes the
+Claude plugin match them, and sets up the corner:
+
+| Gesture | Does |
+|---|---|
+| Tap | **Ask**: opens Claude's Quick Entry, from any app |
+| Double-tap | **New Chat** in Claude |
+| Press and hold | **Dictate**: brings Claude forward and starts dictation (⌘D); lift to send (Return, half a second later) |
+
+The Claude plugin is refreshed from the Claude app's shortcuts each time EdgePad starts, so
+a shortcut changed in Claude carries over. (Hand edits to the Claude plugin are replaced.)
+Each slot can still be changed like any other action.
+
+### Push-to-talk dictation (keys on press and release)
+
+Like a Stream Deck button, for any press-and-hold slot:
+
+1. Choose **Keys on Press and Release** as the action.
+2. Optionally pick an app to bring forward first.
+3. Set the **On press** keys, e.g. the app's dictation shortcut. Turn on **Keep these keys
+   held down until you lift** for push-to-talk keys that must stay pressed (like holding `fn`).
+4. Set the **On release** keys, e.g. `Return` to send, and a delay so the text has time to
+   land. Several release keys run one after another (`⌃⌥D, then ↩`).
+
+### Haptic feedback
+
+Force Touch trackpads only. Under General, choose feedback separately for volume/brightness
+steps, media controls, and plugins and other actions, plus a strength from 1 to 10. EdgePad
+drives the trackpad's haptic motor directly, so it can click harder than macOS's own
+feedback. You only feel it while a finger is on the pad: drag the Strength slider with the
+trackpad to feel each level.
+
+### Pausing
+
+**⌃⌥⌘P** pauses or resumes every gesture (also **Gestures On** in the menu and **Gestures on** under General), with an
+on-screen notice. Handy for games or drawing apps.
+
+### Updates
+
+EdgePad checks GitHub at launch and every 6 hours. With **Install updates automatically** on,
+a newer version is downloaded, checked and installed, and EdgePad reopens on it within a few
+seconds. Settings → General → **Check Now** (or the menu's **Check for Updates…**) shows a
+spinner while it looks, then either "You're up to date" or the new version, and asks before
+installing. A problem is shown in one sentence; the full detail goes to the log (see
+Troubleshooting). If an update fails for any reason, your current copy stays in place and
+EdgePad reopens.
+
+### Troubleshooting
+
+- **Nothing reacts**: check that **Gestures On** is ticked in the menu (⌃⌥⌘P) and that
+  Accessibility is granted (Settings → General). If you set a modifier key on the Zones tab,
+  it must be held.
+- **An edge stops responding**: lift your finger and touch again. Gestures don't start while
+  another finger or your palm is on the pad, within half a second of typing, or if your
+  finger rests 0.8 s before sliding. To see exactly why a touch was ignored:
+
+  ```bash
+  log stream --level debug --predicate 'subsystem == "casa.baillargeon.edgepad"'
+  ```
+
+  Each ignored or interrupted edge touch prints a reason, e.g. `ignored right: trackpad in
+  use 0.12s ago` or `end right: second contact (2 on the pad)`. Update errors appear there
+  too.
+- **Brightness does nothing**: it only works on built-in displays.
+- **A Magic Trackpad isn't picked up**: menu → **Rescan Trackpads**. Connecting and
+  disconnecting is normally noticed on its own.
+- **Checking the touch reader**: `EdgePad --probe` prints detected trackpads and live touch
+  positions for 5 s.
 
 ## Plugins
 
@@ -105,7 +196,7 @@ menu, e.g. **Teams → Mute / Unmute**; **Remove** takes one out of the menus ag
 
 | Category | Plugin | Actions |
 |---|---|---|
-| AI | Claude | Ask — Quick Entry (double-tap ⌥, anywhere) · New Chat ⌘N · Dictation ⌘D · Search & Commands ⌘K · Toggle Sidebar ⌘B |
+| AI | Claude | Ask (Quick Entry, anywhere) · Ask by Voice · New Chat ⌘N · Dictation ⌘D · Search & Commands ⌘K · Toggle Sidebar ⌘B |
 | Meetings | Teams | Mute ⌘⇧M · Camera ⌘⇧O · Hang Up ⌘⇧H · Accept with Video ⌘⇧V · Accept Audio ⌘⇧A · Decline ⌘⇧D · Raise Hand ⌘⇧K |
 | Meetings | Zoom | Mute ⌘⇧A · Camera ⌘⇧V · Leave ⌘W · Raise Hand ⌥Y · Share Screen ⌘⇧S |
 | Meetings | Slack | Huddle Mute ⌘⇧Space · Leave Huddle ⌘⇧H |
@@ -148,23 +239,21 @@ where you can: over http the token crosses your network unencrypted.
 **Apple Home**: Apple doesn't let Mac menu-bar apps use HomeKit directly. Make a Shortcut
 with a Home action (e.g. "Office Light Off") and use the **Run Shortcut** action.
 
-### Claude corner
+## Build & run from source
 
-Strips & Corners → **Claude corner → Set Up…** picks a corner and reads the shortcuts set in
-the Claude app (Quick Entry, Voice Quick Entry, Dictation) to make the Claude plugin match
-them. Then **tap** asks Claude (Quick Entry), **double-tap** starts a new chat, and **press and
-hold** brings Claude forward and dictates (⌘D), sending with Return half a second after you
-lift. Each part can be changed afterwards like any other action.
+```bash
+scripts/make-signing-identity.sh                 # once: a stable "EdgePad Dev" signing identity
+scripts/secure-signing-key.sh                    # once: move it to its own auto-locking keychain
+./build-app.sh                                   # → build/EdgePad.app (SIGN_ID=- for ad-hoc)
+cp -R build/EdgePad.app /Applications/ && open /Applications/EdgePad.app
+```
 
-Keys can be a sequence: `option, option` is a double-tap of ⌥, and `cmd+d, wait 1.5, return`
-pauses between steps.
+Releasing: `scripts/release.sh [patch|minor|major] "notes"` bumps `VERSION`, builds, makes the zip and DMG,
+updates `Casks/edgepad.rb`, tags, pushes and creates the GitHub release.
 
-### Keys on press and release (dictation)
-
-For a press-and-hold slot: optionally bring an app forward, send the **press** keys (or keep
-them held down, for push-to-talk dictation like holding `fn`), and when you lift, let go,
-wait the delay you set for the text to land, then send the **release** keys, e.g. `Return`
-to send the message. Several release keys run one after another (`⌃⌥D, then ↩`).
+Grant **Accessibility** when asked (System Settings → Privacy & Security → Accessibility);
+the app starts working as soon as it's granted. `EdgePad --probe` prints detected
+trackpads and live touch positions for 5 s — handy for checking the touch reader.
 
 ## Security
 
@@ -180,7 +269,7 @@ to send the message. Several release keys run one after another (`⌃⌥D, then 
   then the app must be signed by the same certificate as the running copy and be exactly the
   released version, newer than yours (no downgrades). After EdgePad quits, the copy is checked
   again *where it will run*, then swapped in with two renames; anything failing leaves the old
-  copy in place. The update check sends nothing about you.
+  copy in place, and EdgePad reopens either way. The update check sends nothing about you.
 - **Home Assistant**: address and token are one keychain item, so the address can't be
   pointed elsewhere to collect the token; requests never follow redirects; http addresses get
   a warning.
