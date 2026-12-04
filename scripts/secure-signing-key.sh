@@ -29,7 +29,7 @@ umask 077
 WORK="$(mktemp -d)"; trap '/bin/rm -rf "$WORK"' EXIT; trap 'exit 130' INT TERM HUP
 
 echo "Exporting \"$NAME\" (macOS asks you to allow it)…"
-swift scripts/export-identity.swift "$NAME" "$WORK/id.p12"
+swift scripts/export-identity.swift "$sha1" "$WORK/id.p12"
 
 security create-keychain -p "$P12_PASS" "$KC"
 security set-keychain-settings -l -u -t 600 "$KC"           # lock on sleep and after 10 min idle
@@ -42,7 +42,7 @@ security list-keychains -d user -s "${list[@]}" "$KC"
 
 # Prove it signs, with the same certificate, before touching the login keychain.
 command cp /usr/bin/true "$WORK/probe"
-/usr/bin/codesign -s "$NAME" --keychain "$KC" "$WORK/probe"
+/usr/bin/codesign -f -s "$NAME" --keychain "$KC" "$WORK/probe"
 /usr/bin/codesign -d -r- "$WORK/probe" 2>&1 | grep -qi "certificate leaf = H\"$sha1\"" \
   || { echo "test signature doesn't match the certificate; the login keychain was left as it was" >&2; exit 1; }
 
