@@ -1,4 +1,8 @@
 import AppKit
+import os
+
+/// Why edge touches start, end or are ignored: `log stream --predicate 'subsystem == "casa.baillargeon.edgepad"'`.
+private let diag = Logger(subsystem: "casa.baillargeon.edgepad", category: "gesture")
 
 /// Turns trackpad frames into edge gestures. A gesture only starts when a single finger
 /// lands inside an edge strip while the trackpad is otherwise idle: not during a drag (a
@@ -103,9 +107,11 @@ final class GestureEngine {
                   f.time - (lastForeign[f.device] ?? -.infinity) > quietAfter,
                   let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM),
                   !buttonDown(), !recentlyTyped(), !isPalm(c.size), modifierHeld() else {
+                logIgnored(f, prev: prev)
                 if !f.contacts.isEmpty { lastForeign[f.device] = f.time }   // the trackpad is in use
                 return
             }
+            diag.debug("start \(String(describing: zone), privacy: .public) size \(c.size, format: .fixed(precision: 1))")
             track = Track(device: f.device, id: c.id, zone: zone, startX: c.x, startY: c.y,
                           startTime: f.time, lastX: c.x, lastY: c.y, lastTime: f.time, size: c.size)
             savedCursor = CGEvent(source: nil)?.location
@@ -113,12 +119,12 @@ final class GestureEngine {
             return
         }
         guard t.device == f.device else {                      // the pad touched first is in charge
-            if f.time - t.lastTime > staleAfter { endTrack() }  // ...unless it went away mid-gesture
+            if f.time - t.lastTime > staleAfter { endTrack("its trackpad went quiet") }  // ...unless it went away mid-gesture
             return
         }
         t.lastTime = f.time
         if f.contacts.count > 1 {                                // multi-finger: leave it to macOS
-            endTrack(); lastForeign[f.device] = f.time; return
+            endTrack("second contact (\(f.contacts.count) on the pad)"); lastForeign[f.device] = f.time; return
         }
         guard let c = f.contacts.first(where: { $0.id == t.id }) else { lift(t, at: f.time); return }
 
@@ -137,19 +143,19 @@ final class GestureEngine {
             return
         }
         if !t.committed && f.time - t.startTime > restAfter {   // resting there, not sliding
-            endTrack(); lastForeign[f.device] = f.time; return
+            endTrack("rested without sliding"); lastForeign[f.device] = f.time; return
         }
 
         switch t.zone {
         case .left, .right:
             if !t.committed {
-                if t.maxMove > abandonMM && abs(dx) > abs(dy) { endTrack(); return }   // pointer move
+                if t.maxMove > abandonMM && abs(dx) > abs(dy) { endTrack("moved sideways"); return }   // pointer move
                 if abs(dy) >= commitMM && settled { commit(&t); t.stepY = t.startY }
             }
             if t.committed { steps(&t, y: c.y) }
         case .bottom, .top:
             if !t.committed {
-                if abs(dy) > 6 && abs(dy) > abs(dx) { endTrack(); return }             // pointer move off the strip
+                if abs(dy) > 6 && abs(dy) > abs(dx) { endTrack("moved off the strip"); return }             // pointer move off the strip
                 if abs(dx) > abandonMM && abs(dx) > abs(dy) && settled { commit(&t) }
             }
             if t.committed && !t.fired && abs(dx) >= swipeMM {
@@ -159,7 +165,7 @@ final class GestureEngine {
                 if action.type != .none { main { Haptics.action(action, device); Actions.run(action) } }
             }
         case .corner:
-            if t.maxMove > tapMM * 1.5 { endTrack(); return }
+            if t.maxMove > tapMM * 1.5 { endTrack("corner touch moved"); return }
         }
         track = t
     }
@@ -342,7 +348,8 @@ final class GestureEngine {
         CGAssociateMouseAndMouseCursorPosition(0)                  // pointer stays put
     }
 
-    private func endTrack() {
+    private func endTrack(_ why: String? = nil) {
+        if let why, let t = track { diag.notice("end \(String(describing: t.zone), privacy: .public): \(why, privacy: .public)") }
         if let hold = track?.held {                                 // lifted (or interrupted): let go
             NSLog("EdgePad: release -> %@", hold.type.rawValue)
             main { Actions.release(hold) }
@@ -372,6 +379,19 @@ final class GestureEngine {
 
     /// Whether the tap should be on (it re-enables itself after a timeout only then).
     var tapWanted: Bool { lock.lock(); defer { lock.unlock() }; return tapOn }
+
+    /// Logs why a finger that just landed alone in a zone didn't start a gesture.
+    private func logIgnored(_ f: TouchFrame, prev: Set<Int32>) {
+        guard f.contacts.count == 1, let c = f.contacts.first, !prev.contains(c.id),
+              let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM) else { return }
+        let since = f.time - (lastForeign[f.device] ?? -.infinity)
+        let why = since <= quietAfter ? String(format: "trackpad in use %.2fs ago", since)
+            : buttonDown() ? "mouse button down"
+            : recentlyTyped() ? "typing"
+            : isPalm(c.size) ? String(format: "palm (size %.1f, finger ~%.1f)", c.size, fingerSize)
+            : "modifier not held"
+        diag.notice("ignored \(String(describing: zone), privacy: .public): \(why, privacy: .public)")
+    }
 
     /// Typing just now: a palm brushing the pad's lower corners, not a gesture.
     private func recentlyTyped() -> Bool {
@@ -428,7 +448,7 @@ final class GestureEngine {
         case .leftMouseDown, .rightMouseDown:
             if let t = track {
                 if t.committed { swallowingUp = true; return true }
-                endTrack()                                          // a real click: the touch is macOS's
+                endTrack("clicked")                                 // a real click: the touch is macOS's
                 return false
             }
             if CFAbsoluteTimeGetCurrent() < swallowUntil { swallowingUp = true; return true }

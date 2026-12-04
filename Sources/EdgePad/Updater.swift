@@ -1,18 +1,25 @@
 import AppKit
 import Security
+import os
+
+private let log = Logger(subsystem: "casa.baillargeon.edgepad", category: "update")
 
 /// Updates from GitHub releases (github.com/sbaillar/edgePad). Checks at launch and every
 /// 6 hours. With automatic updates on, a newer release is downloaded, checked and installed,
 /// and EdgePad restarts on it. A download is installed only if it is signed by the same
 /// certificate as the running copy (its designated requirement), so nobody else's build is
 /// ever installed.
-final class Updater {
+final class Updater: ObservableObject {
     static let shared = Updater()
     static let releasesURL = URL(string: "https://api.github.com/repos/sbaillar/edgePad/releases/latest")!
 
     var automatic: () -> Bool = { true }
     private var timer: Timer?
     private var busy = false
+
+    enum Status: Equatable { case idle, checking, upToDate, available(String), installing, failed(String) }
+    /// What the last check found, for the Settings window. Main thread.
+    @Published private(set) var status = Status.idle
 
     var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
@@ -24,17 +31,27 @@ final class Updater {
         timer?.tolerance = 600              // let macOS fold it into other wake-ups
     }
 
-    /// manual: the menu item; says what it found and asks before installing. Main thread.
-    func check(manual: Bool) {
+    /// manual: the menu item; says what it found and asks before installing. inline: the
+    /// Settings button, which shows "checking" and "up to date" itself instead of alerts. Main thread.
+    func check(manual: Bool, inline: Bool = false) {
         guard !busy else { return }
         busy = true
+        if manual { status = .checking }
         Task { @MainActor in
             defer { busy = false }
+            let started = Date()
             do {
-                guard let release = try await latest() else {
-                    if manual { alert("EdgePad is up to date", "You have version \(currentVersion).") }
+                let release = try await latest()
+                if inline {                                         // let the spinner be seen
+                    let wait = 0.8 - Date().timeIntervalSince(started)
+                    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                }
+                guard let release else {
+                    status = .upToDate
+                    if manual && !inline { alert("EdgePad is up to date", "You have version \(currentVersion).") }
                     return
                 }
+                status = .available(release.version)
                 if manual {
                     let a = NSAlert()
                     a.messageText = "EdgePad \(release.version) is available"
@@ -46,10 +63,13 @@ final class Updater {
                 } else if !automatic() {
                     return
                 }
+                status = .installing
                 try await install(release)
             } catch {
-                NSLog("EdgePad: update: %@", "\(error)")
-                if manual { alert("Couldn't update EdgePad", "\(error)") }
+                log.error("update failed: \(String(describing: error), privacy: .public)")
+                let text = Self.readable(error)
+                if manual { status = .failed(text) }
+                if manual && !inline { alert("Couldn't update EdgePad", text) }
             }
         }
     }
@@ -66,7 +86,13 @@ final class Updater {
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, resp) = try await URLSession(configuration: .ephemeral).data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode == 404 { return nil }     // no releases yet
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw Failure(description: "GitHub answered \(resp)") }
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 403 || code == 429 {
+                throw Failure(description: "GitHub is limiting how often it can be asked. Try again in an hour.")
+            }
+            throw Failure(description: "GitHub answered with HTTP status \(code).")
+        }
         struct Asset: Decodable { let name: String; let browser_download_url: URL }
         struct Body: Decodable { let tag_name: String; let draft: Bool; let prerelease: Bool; let assets: [Asset] }
         let body = try JSONDecoder().decode(Body.self, from: data)
@@ -125,7 +151,7 @@ final class Updater {
               Self.isNewer(v, than: currentVersion) else {
             throw Failure(description: "the download's version doesn't match the release; not installing it")
         }
-        NSLog("EdgePad: update: installing %@", release.version)
+        log.notice("installing \(release.version, privacy: .public)")
         HUD.shared.show(title: "EdgePad", symbol: "arrow.down.circle.fill", level: nil, detail: "Updating to \(release.version)…")
 
         // Once this process has quit: copy the new bundle next to the old one, check *that copy*
@@ -183,6 +209,20 @@ final class Updater {
             p.waitUntilExit()
             return (p.terminationStatus, String(decoding: data, as: UTF8.self))
         }.value
+    }
+
+    /// One short sentence for an error; the full detail goes to the log
+    /// (`log show --predicate 'subsystem == "casa.baillargeon.edgepad"'`).
+    static func readable(_ error: Error) -> String {
+        if let f = error as? Failure { return f.description }
+        if let u = error as? URLError {
+            switch u.code {
+            case .notConnectedToInternet, .networkConnectionLost: return "You're offline."
+            case .timedOut: return "GitHub didn't answer in time."
+            default: return "Couldn't reach GitHub (\(u.localizedDescription))"
+            }
+        }
+        return (error as NSError).localizedDescription
     }
 
     private func alert(_ title: String, _ text: String) {

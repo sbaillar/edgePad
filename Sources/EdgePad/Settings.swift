@@ -677,6 +677,48 @@ private struct PluginOptionEditor: View {
 
 // MARK: General
 
+/// Version, Check Now, and what the check found: a spinner while it runs, then "up to date"
+/// or the new version.
+private struct UpdateRow: View {
+    @ObservedObject var updater: Updater
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                switch updater.status {
+                case .checking, .installing:
+                    ProgressView().controlSize(.small)
+                case .upToDate:
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        .transition(.scale.combined(with: .opacity))
+                case .available:
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
+                case .failed:
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                case .idle:
+                    EmptyView()
+                }
+                Button("Check Now") { updater.check(manual: true, inline: true) }
+                    .disabled(updater.status == .checking || updater.status == .installing)
+            }
+        } label: {
+            Text("Version \(updater.currentVersion)")
+            if let line = statusLine { Text(line).contentTransition(.opacity) }
+        }
+        .animation(.spring(duration: 0.35), value: updater.status)
+    }
+
+    private var statusLine: String? {
+        switch updater.status {
+        case .idle: nil
+        case .checking: "Checking for a newer version…"
+        case .upToDate: "You're up to date: \(updater.currentVersion) is the latest version."
+        case .available(let v): "Version \(v) is available."
+        case .installing: "Downloading and installing…"
+        case .failed(let e): "Couldn't check: \(e)"
+        }
+    }
+}
+
 private struct GeneralTab: View {
     @ObservedObject var model: SettingsModel
     var body: some View {
@@ -705,9 +747,7 @@ private struct GeneralTab: View {
             }
             Section("Updates") {
                 Toggle("Install updates automatically", isOn: $model.config.autoUpdate)
-                LabeledContent("Version \(Updater.shared.currentVersion)") {
-                    Button("Check Now") { Updater.shared.check(manual: true) }
-                }
+                UpdateRow(updater: Updater.shared)
             }
             Section("Permissions") {
                 LabeledContent("Accessibility") {
