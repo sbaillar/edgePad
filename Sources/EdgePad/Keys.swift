@@ -1,0 +1,85 @@
+import AppKit
+
+/// System "special" keys, posted exactly as the keyboard sends them, so macOS applies its
+/// own step size and shows its own volume/brightness indicator.
+enum SpecialKey: Int {
+    case soundUp = 0, soundDown = 1, brightnessUp = 2, brightnessDown = 3, mute = 7
+    case play = 16, next = 17, previous = 18
+    case illuminationUp = 21, illuminationDown = 22
+}
+
+enum Keys {
+    /// fine: Shift+Option, which macOS turns into quarter steps for volume and brightness.
+    static func press(_ key: SpecialKey, fine: Bool = false) {
+        let extra: UInt = fine ? (NSEvent.ModifierFlags.shift.rawValue | NSEvent.ModifierFlags.option.rawValue) : 0
+        for down in [true, false] {
+            let state = down ? 0xA : 0xB
+            let ev = NSEvent.otherEvent(
+                with: .systemDefined, location: .zero,
+                modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8) | extra),
+                timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+                data1: (key.rawValue << 16) | (state << 8), data2: -1)
+            ev?.cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// Press a combination like "cmd+shift+4" or "ctrl+cmd+q". Returns false if unparseable.
+    @discardableResult
+    static func combo(_ spec: String) -> Bool {
+        var flags: CGEventFlags = []
+        var code: CGKeyCode?
+        for part in spec.lowercased().split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+            switch part {
+            case "cmd", "command": flags.insert(.maskCommand)
+            case "ctrl", "control": flags.insert(.maskControl)
+            case "opt", "option", "alt": flags.insert(.maskAlternate)
+            case "shift": flags.insert(.maskShift)
+            case "fn": flags.insert(.maskSecondaryFn)
+            default: code = keyCodes[part]
+            }
+        }
+        guard let code else { return false }
+        let src = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            let ev = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
+            ev?.flags = flags
+            ev?.post(tap: .cghidEventTap)
+        }
+        return true
+    }
+
+    // ANSI virtual key codes (Carbon kVK_*).
+    static let keyCodes: [String: CGKeyCode] = {
+        var m: [String: CGKeyCode] = [
+            "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+            "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+            "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28,
+            "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38,
+            "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47,
+            "`": 50, "return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51,
+            "escape": 53, "esc": 53, "left": 123, "right": 124, "down": 125, "up": 126,
+            "home": 115, "end": 119, "pageup": 116, "pagedown": 121, "forwarddelete": 117,
+        ]
+        let f: [CGKeyCode] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
+        for (i, c) in f.enumerated() { m["f\(i + 1)"] = c }
+        return m
+    }()
+
+    /// "cmd+shift+4" for a recorded key press (nil for a bare modifier).
+    static func spec(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> String? {
+        guard let name = names[CGKeyCode(keyCode)] else { return nil }
+        var parts: [String] = []
+        if flags.contains(.control) { parts.append("ctrl") }
+        if flags.contains(.option) { parts.append("option") }
+        if flags.contains(.shift) { parts.append("shift") }
+        if flags.contains(.command) { parts.append("cmd") }
+        return (parts + [name]).joined(separator: "+")
+    }
+
+    private static let names: [CGKeyCode: String] = {
+        var m: [CGKeyCode: String] = [:]
+        for (k, v) in keyCodes where m[v] == nil || k.count > m[v]!.count { m[v] = k }   // prefer "escape" over "esc"
+        m[36] = "return"
+        return m
+    }()
+}

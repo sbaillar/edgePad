@@ -1,0 +1,120 @@
+import Foundation
+
+// Raw trackpad contacts from the private MultitouchSupport framework, loaded with dlopen
+// so nothing links against a private framework at build time. Layout matches the C
+// struct used by every open-source reader of this API (96 bytes per contact).
+struct MTPoint { var x: Float; var y: Float }
+struct MTVector { var position: MTPoint; var velocity: MTPoint }
+struct MTTouch {
+    var frame: Int32
+    var timestamp: Double
+    var identifier: Int32
+    var state: Int32
+    var fingerID: Int32
+    var handID: Int32
+    var normalized: MTVector      // 0...1, origin bottom-left
+    var size: Float
+    var zero1: Int32
+    var angle: Float
+    var majorAxis: Float
+    var minorAxis: Float
+    var absolute: MTVector
+    var zero2: (Int32, Int32)
+    var density: Float
+}
+
+typealias MTDeviceRef = UnsafeMutableRawPointer
+// Contacts arrive as a raw pointer: a Swift struct can't appear in a C function type.
+typealias MTContactCallback = @convention(c) (MTDeviceRef?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
+
+/// A touch frame: contacts currently on the pad, with positions in millimetres.
+struct TouchFrame {
+    struct Contact { let id: Int32; let x: Double; let y: Double; let nx: Double; let ny: Double }
+    let device: UInt
+    let contacts: [Contact]
+    let time: Double
+    let widthMM: Double
+    let heightMM: Double
+}
+
+final class Multitouch {
+    private typealias CreateList = @convention(c) () -> Unmanaged<CFMutableArray>?
+    private typealias Register = @convention(c) (MTDeviceRef, MTContactCallback) -> Void
+    private typealias Start = @convention(c) (MTDeviceRef, Int32) -> Int32
+    private typealias Stop = @convention(c) (MTDeviceRef) -> Int32
+    private typealias Dims = @convention(c) (MTDeviceRef, UnsafeMutablePointer<Int32>, UnsafeMutablePointer<Int32>) -> Int32
+
+    private let createList: CreateList
+    private let register: Register
+    private let unregister: Register
+    private let start: Start
+    private let stop: Stop
+    private let dims: Dims?
+    private var devices: [MTDeviceRef] = []
+
+    /// Called on MultitouchSupport's own thread, once per frame per device.
+    static var onFrame: ((TouchFrame) -> Void)?
+    fileprivate static var sizes: [UInt: (Double, Double)] = [:]
+    fileprivate static let sizesLock = NSLock()
+
+    init?() {
+        guard MemoryLayout<MTTouch>.stride == 96,
+              let h = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW),
+              let c = dlsym(h, "MTDeviceCreateList"), let r = dlsym(h, "MTRegisterContactFrameCallback"),
+              let u = dlsym(h, "MTUnregisterContactFrameCallback"), let s = dlsym(h, "MTDeviceStart"),
+              let t = dlsym(h, "MTDeviceStop") else { return nil }
+        createList = unsafeBitCast(c, to: CreateList.self)
+        register = unsafeBitCast(r, to: Register.self)
+        unregister = unsafeBitCast(u, to: Register.self)
+        start = unsafeBitCast(s, to: Start.self)
+        stop = unsafeBitCast(t, to: Stop.self)
+        dims = dlsym(h, "MTDeviceGetSensorSurfaceDimensions").map { unsafeBitCast($0, to: Dims.self) }
+    }
+
+    /// Start every trackpad (built-in and Magic Trackpad). Safe to call again after wake
+    /// or when a trackpad connects: it stops the old devices first.
+    func restart() {
+        stopAll()
+        guard let list = createList()?.takeRetainedValue() else { return }
+        for i in 0..<CFArrayGetCount(list) {
+            guard let raw = CFArrayGetValueAtIndex(list, i) else { continue }
+            let dev = UnsafeMutableRawPointer(mutating: raw)
+            var w: Int32 = 0, hgt: Int32 = 0
+            if let dims, dims(dev, &w, &hgt) == 0, w > 0, hgt > 0 {
+                Multitouch.sizesLock.lock()
+                Multitouch.sizes[UInt(bitPattern: dev)] = (Double(w) / 100, Double(hgt) / 100)
+                Multitouch.sizesLock.unlock()
+            }
+            register(dev, contactCallback)
+            _ = start(dev, 0)
+            devices.append(dev)
+        }
+    }
+
+    func stopAll() {
+        for dev in devices { unregister(dev, contactCallback); _ = stop(dev) }
+        devices.removeAll()
+    }
+
+    var deviceCount: Int { devices.count }
+}
+
+private let contactCallback: MTContactCallback = { device, touches, count, timestamp, _ in
+    guard let device, let handler = Multitouch.onFrame else { return 0 }
+    let key = UInt(bitPattern: device)
+    Multitouch.sizesLock.lock()
+    let (w, h) = Multitouch.sizes[key] ?? (160, 100)   // fallback: 16" MacBook Pro pad
+    Multitouch.sizesLock.unlock()
+    var contacts: [TouchFrame.Contact] = []
+    if let touches, count > 0 {
+        let typed = touches.bindMemory(to: MTTouch.self, capacity: Int(count))
+        for t in UnsafeBufferPointer(start: typed, count: Int(count)) {
+            // 3...5 = making/touching/breaking contact. Hover and linger states are not contact.
+            guard (3...5).contains(t.state) else { continue }
+            let nx = Double(t.normalized.position.x), ny = Double(t.normalized.position.y)
+            contacts.append(.init(id: t.identifier, x: nx * w, y: ny * h, nx: nx, ny: ny))
+        }
+    }
+    handler(TouchFrame(device: key, contacts: contacts, time: timestamp, widthMM: w, heightMM: h))
+    return 0
+}
