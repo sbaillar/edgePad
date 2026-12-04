@@ -203,11 +203,18 @@ struct TrackpadDiagram: View {
             .offset(x: x * W, y: (1 - y - h) * H)
     }
 
+    /// Short lines for a small box. When the actions come from one plugin, its name heads the
+    /// box once ("Claude / Tap: Ask / 2×: New Chat / Hold: Dictate").
     private func cornerLabel(tap: Action, double: Action, hold: Action) -> String? {
-        let lines = [("1× ", tap), ("2× ", double), ("Hold ", hold)].filter { $0.1.type != .none }
+        let lines = [("Tap", tap), ("2×", double), ("Hold", hold)].filter { $0.1.type != .none }
         if lines.isEmpty { return nil }
-        if lines.count == 1 && lines[0].0 == "1× " { return describe(tap) }
-        return lines.map { $0.0 + describe($0.1) }.joined(separator: "\n")
+        let owners = Set(lines.compactMap { $0.1.type == .plugin ? Plugins.resolve($0.1.value)?.0.name : nil })
+        let owner = owners.count == 1 ? owners.first : nil
+        let body = lines.map { line in
+            let what = owner != nil && line.1.type == .plugin ? Plugins.resolve(line.1.value)?.1.name ?? "" : describe(line.1)
+            return lines.count == 1 && line.0 == "Tap" ? what : "\(line.0): \(what)"
+        }
+        return ((owner.map { [$0] } ?? []) + body).joined(separator: "\n")
     }
 
     /// "← Previous Track · Next Track →  Tap: Play / Pause  Hold: …", only the set ones.
@@ -219,7 +226,7 @@ struct TrackpadDiagram: View {
                 hold.type != .none ? "Hold: " + describe(hold) : nil].compactMap { $0 }.joined(separator: "\n")
     }
 
-    /// What an action does, as specifically as fits: "Microsoft Teams: Mute / Unmute", "⌘⇧4".
+    /// What an action does, as specifically as fits: "Teams: Mute / Unmute", "⌘⇧4".
     private func describe(_ a: Action) -> String {
         switch a.type {
         case .plugin: Plugins.title(a.value) ?? "Plugin (not installed)"
@@ -227,6 +234,7 @@ struct TrackpadDiagram: View {
         case .shortcut: a.value ?? a.type.label
         case .app: a.value.map(appName) ?? a.type.label
         case .url: a.value.flatMap { URL(string: $0)?.host } ?? a.type.label
+        case .pressRelease where a.params?["label"]?.isEmpty == false: a.params!["label"]!
         case .pressRelease: "Keys " + (a.value.map(Keys.pretty) ?? "") + (a.params?["release"].map { " → " + Keys.pretty($0) } ?? "")
         case .mute: a.deviceName.map { "Mute \($0)" } ?? a.type.label
         default: a.type.label

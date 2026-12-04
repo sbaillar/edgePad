@@ -79,7 +79,7 @@ enum Plugins {
         return (p, a)
     }
 
-    /// "Microsoft Teams: Mute / Unmute"
+    /// "Teams: Mute / Unmute"
     static func title(_ ref: String?) -> String? {
         resolve(ref).map { "\($0.0.name): \($0.1.name)" }
     }
@@ -147,7 +147,7 @@ enum Plugins {
 /// forward for a moment, or to the app in front), opens a link, runs a Shortcut, or runs a
 /// shell command (only in plugins you make; ones from the catalog can't).
 ///
-///     { "id": "teams", "name": "Microsoft Teams", "category": "Meetings", "symbol": "video.fill",
+///     { "id": "teams", "name": "Teams", "category": "Meetings", "symbol": "video.fill",
 ///       "apps": ["com.microsoft.teams2"],
 ///       "actions": [ { "id": "mute", "name": "Mute / Unmute", "keys": "cmd+shift+m" },
 ///                    { "id": "say", "name": "Say", "run": "say \"$EDGEPAD_TEXT\"",
@@ -351,8 +351,17 @@ enum Catalog {
                 else if !Plugins.files().contains(where: { $0.id == pid }) { installBundled(pid) }
             }
         }
-        for kp in Config.actionPaths { fix(&cfg[keyPath: kp]) }
+        for kp in Config.actionPaths {
+            fix(&cfg[keyPath: kp])
+            // Claude dictation holds set up before they had a name.
+            if cfg[keyPath: kp].type == .pressRelease, cfg[keyPath: kp].with == ClaudeApp.bundleID,
+               cfg[keyPath: kp].params?["label"] == nil {
+                cfg[keyPath: kp].params?["label"] = "Dictate"
+            }
+        }
         cfg.installedModules = Array(modules).sorted()
+        // The Claude plugin follows the Claude app's current shortcuts.
+        if Plugins.files().contains(where: { $0.id == "claude" }) { try? Plugins.save(ClaudeApp.plugin()) }
     }
 }
 

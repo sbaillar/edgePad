@@ -101,12 +101,12 @@ Menu bar icon → **Settings…** (⌘,):
 Nothing is built in: install what you want from Settings → **Plugins**. The list comes from
 the [`plugins/`](plugins/) folder of this repo (a copy ships in the app for offline use), so
 new plugins show up without an app update. Installed plugins appear by name in every action
-menu, e.g. **Microsoft Teams → Mute / Unmute**; **Remove** takes one out of the menus again.
+menu, e.g. **Teams → Mute / Unmute**; **Remove** takes one out of the menus again.
 
 | Category | Plugin | Actions |
 |---|---|---|
-| AI | Claude | Quick Entry (double-tap ⌥, anywhere) · New Chat ⌘N · Dictation ⌘D · Search & Commands ⌘K · Toggle Sidebar ⌘B |
-| Meetings | Microsoft Teams | Mute ⌘⇧M · Camera ⌘⇧O · Hang Up ⌘⇧H · Accept with Video ⌘⇧V · Accept Audio ⌘⇧A · Decline ⌘⇧D · Raise Hand ⌘⇧K |
+| AI | Claude | Ask — Quick Entry (double-tap ⌥, anywhere) · New Chat ⌘N · Dictation ⌘D · Search & Commands ⌘K · Toggle Sidebar ⌘B |
+| Meetings | Teams | Mute ⌘⇧M · Camera ⌘⇧O · Hang Up ⌘⇧H · Accept with Video ⌘⇧V · Accept Audio ⌘⇧A · Decline ⌘⇧D · Raise Hand ⌘⇧K |
 | Meetings | Zoom | Mute ⌘⇧A · Camera ⌘⇧V · Leave ⌘W · Raise Hand ⌥Y · Share Screen ⌘⇧S |
 | Meetings | Slack | Huddle Mute ⌘⇧Space · Leave Huddle ⌘⇧H |
 | Meetings | Google Meet | Mute ⌘D · Camera ⌘E · Raise Hand ⌃⌘H (browser in front) |
@@ -152,7 +152,7 @@ with a Home action (e.g. "Office Light Off") and use the **Run Shortcut** action
 
 Strips & Corners → **Claude corner → Set Up…** picks a corner and reads the shortcuts set in
 the Claude app (Quick Entry, Voice Quick Entry, Dictation) to make the Claude plugin match
-them. Then **tap** opens Quick Entry, **double-tap** starts a new chat, and **press and
+them. Then **tap** asks Claude (Quick Entry), **double-tap** starts a new chat, and **press and
 hold** brings Claude forward and dictates (⌘D), sending with Return half a second after you
 lift. Each part can be changed afterwards like any other action.
 

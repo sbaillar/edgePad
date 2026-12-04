@@ -27,7 +27,7 @@
     },
     {
       "id": "teams",
-      "name": "Microsoft Teams",
+      "name": "Teams",
       "category": "Meetings",
       "symbol": "video.fill",
       "summary": "Mute, camera, hang up, accept or decline calls, raise hand",

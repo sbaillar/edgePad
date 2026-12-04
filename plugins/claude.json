@@ -10,7 +10,7 @@
   "actions": [
     {
       "id": "quickEntry",
-      "name": "Quick Entry",
+      "name": "Ask",
       "symbol": "sparkles",
       "keys": "option, option",
       "global": true

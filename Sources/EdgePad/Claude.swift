@@ -44,8 +44,8 @@ enum ClaudeApp {
     static func plugin(_ s: Shortcuts = shortcuts()) -> PluginManifest {
         typealias Act = PluginManifest.Act
         var acts: [Act] = []
-        if let k = s.quickEntry { acts.append(Act(id: "quickEntry", name: "Quick Entry", symbol: "sparkles", keys: k, global: true)) }
-        if let k = s.voice { acts.append(Act(id: "voice", name: "Voice Quick Entry", symbol: "waveform", keys: k, global: true)) }
+        if let k = s.quickEntry { acts.append(Act(id: "quickEntry", name: "Ask", symbol: "sparkles", keys: k, global: true)) }
+        if let k = s.voice { acts.append(Act(id: "voice", name: "Ask by Voice", symbol: "waveform", keys: k, global: true)) }
         acts.append(Act(id: "newChat", name: "New Chat", symbol: "square.and.pencil", keys: "cmd+n"))
         if let k = s.dictation { acts.append(Act(id: "dictation", name: "Dictation", symbol: "mic.fill", keys: k)) }
         acts += [
@@ -66,7 +66,7 @@ enum ClaudeApp {
         var hold = Action.none
         if let d = s.dictation {
             hold = Action(type: .pressRelease, value: d, with: bundleID)
-            hold.params = ["release": "return", "delay": "0.5"]
+            hold.params = ["release": "return", "delay": "0.5", "label": "Dictate"]
         }
         let p = Config.cornerPaths(corner)
         cfg[keyPath: p.tap] = tap; cfg[keyPath: p.double] = double; cfg[keyPath: p.hold] = hold
