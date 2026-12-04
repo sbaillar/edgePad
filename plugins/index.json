@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "system",
+      "name": "System",
+      "category": "System",
+      "symbol": "desktopcomputer",
+      "summary": "Lock screen, display off, sleep, screen saver, dark mode",
+      "module": true
+    },
+    {
+      "id": "homeassistant",
+      "name": "Home Assistant",
+      "category": "Home",
+      "symbol": "house.circle.fill",
+      "summary": "Lights, switches, scenes, scripts and any service on your Home Assistant",
+      "module": true
+    },
+    {
+      "id": "teams",
+      "name": "Microsoft Teams",
+      "category": "Meetings",
+      "symbol": "video.fill",
+      "summary": "Mute, camera, hang up, accept or decline calls, raise hand",
+      "file": "teams.json"
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "category": "Meetings",
+      "symbol": "video.fill",
+      "summary": "Mute, camera, leave, raise hand, share screen",
+      "file": "zoom.json"
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "category": "Meetings",
+      "symbol": "bubble.left.and.bubble.right.fill",
+      "summary": "Huddle mute and leave",
+      "file": "slack.json"
+    },
+    {
+      "id": "google-meet",
+      "name": "Google Meet",
+      "category": "Meetings",
+      "symbol": "video.fill",
+      "summary": "Mute and camera in the browser tab in front",
+      "file": "google-meet.json"
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "category": "Media",
+      "symbol": "music.note",
+      "summary": "Play/pause, skip, volume, like",
+      "file": "spotify.json"
+    },
+    {
+      "id": "browser",
+      "name": "Browser",
+      "category": "Apps",
+      "symbol": "safari",
+      "summary": "Tabs, back/forward, reload \u2014 in the browser in front",
+      "file": "browser.json"
+    },
+    {
+      "id": "windows",
+      "name": "Windows & Desktop",
+      "category": "System",
+      "symbol": "macwindow",
+      "summary": "Mission Control, app windows, desktop spaces, full screen",
+      "file": "windows.json"
+    },
+    {
+      "id": "screenshots",
+      "name": "Screenshots",
+      "category": "System",
+      "symbol": "camera.viewfinder",
+      "summary": "Area, window, whole screen, screenshot toolbar",
+      "file": "screenshots.json"
+    }
+  ]
+}

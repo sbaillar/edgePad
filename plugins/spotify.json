@@ -1,0 +1,47 @@
+{
+  "id": "spotify",
+  "name": "Spotify",
+  "category": "Media",
+  "symbol": "music.note",
+  "apps": [
+    "com.spotify.client"
+  ],
+  "actions": [
+    {
+      "id": "playPause",
+      "name": "Play / Pause",
+      "symbol": "playpause.fill",
+      "keys": "space"
+    },
+    {
+      "id": "next",
+      "name": "Next",
+      "symbol": "forward.fill",
+      "keys": "cmd+right"
+    },
+    {
+      "id": "previous",
+      "name": "Previous",
+      "symbol": "backward.fill",
+      "keys": "cmd+left"
+    },
+    {
+      "id": "volumeUp",
+      "name": "Volume Up",
+      "symbol": "speaker.wave.3.fill",
+      "keys": "cmd+up"
+    },
+    {
+      "id": "volumeDown",
+      "name": "Volume Down",
+      "symbol": "speaker.wave.1.fill",
+      "keys": "cmd+down"
+    },
+    {
+      "id": "like",
+      "name": "Like Song",
+      "symbol": "heart.fill",
+      "keys": "option+shift+b"
+    }
+  ]
+}

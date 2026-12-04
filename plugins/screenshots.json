@@ -1,0 +1,32 @@
+{
+  "id": "screenshots",
+  "name": "Screenshots",
+  "category": "System",
+  "symbol": "camera.viewfinder",
+  "actions": [
+    {
+      "id": "area",
+      "name": "Capture Area",
+      "symbol": "crop",
+      "keys": "cmd+shift+4"
+    },
+    {
+      "id": "screen",
+      "name": "Capture Screen",
+      "symbol": "rectangle.dashed",
+      "keys": "cmd+shift+3"
+    },
+    {
+      "id": "areaClipboard",
+      "name": "Area to Clipboard",
+      "symbol": "doc.on.clipboard",
+      "keys": "ctrl+cmd+shift+4"
+    },
+    {
+      "id": "toolbar",
+      "name": "Screenshot Toolbar",
+      "symbol": "camera.viewfinder",
+      "keys": "cmd+shift+5"
+    }
+  ]
+}

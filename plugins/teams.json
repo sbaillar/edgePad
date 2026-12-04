@@ -1,0 +1,54 @@
+{
+  "id": "teams",
+  "name": "Microsoft Teams",
+  "category": "Meetings",
+  "symbol": "video.fill",
+  "apps": [
+    "com.microsoft.teams2",
+    "com.microsoft.teams"
+  ],
+  "actions": [
+    {
+      "id": "mute",
+      "name": "Mute / Unmute",
+      "symbol": "mic.slash.fill",
+      "keys": "cmd+shift+m"
+    },
+    {
+      "id": "video",
+      "name": "Camera On / Off",
+      "symbol": "video.slash.fill",
+      "keys": "cmd+shift+o"
+    },
+    {
+      "id": "hangUp",
+      "name": "Hang Up",
+      "symbol": "phone.down.fill",
+      "keys": "cmd+shift+h"
+    },
+    {
+      "id": "acceptVideo",
+      "name": "Accept with Video",
+      "symbol": "video.fill",
+      "keys": "cmd+shift+v"
+    },
+    {
+      "id": "acceptAudio",
+      "name": "Accept (Audio)",
+      "symbol": "phone.fill",
+      "keys": "cmd+shift+a"
+    },
+    {
+      "id": "decline",
+      "name": "Decline Call",
+      "symbol": "phone.down.fill",
+      "keys": "cmd+shift+d"
+    },
+    {
+      "id": "raiseHand",
+      "name": "Raise / Lower Hand",
+      "symbol": "hand.raised.fill",
+      "keys": "cmd+shift+k"
+    }
+  ]
+}

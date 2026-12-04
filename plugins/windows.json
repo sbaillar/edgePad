@@ -1,0 +1,56 @@
+{
+  "id": "windows",
+  "name": "Windows & Desktop",
+  "category": "System",
+  "symbol": "macwindow",
+  "actions": [
+    {
+      "id": "missionControl",
+      "name": "Mission Control",
+      "symbol": "rectangle.3.group",
+      "keys": "ctrl+up"
+    },
+    {
+      "id": "appWindows",
+      "name": "App Windows",
+      "symbol": "rectangle.stack",
+      "keys": "ctrl+down"
+    },
+    {
+      "id": "spaceLeft",
+      "name": "Desktop Left",
+      "symbol": "arrow.left.to.line",
+      "keys": "ctrl+left"
+    },
+    {
+      "id": "spaceRight",
+      "name": "Desktop Right",
+      "symbol": "arrow.right.to.line",
+      "keys": "ctrl+right"
+    },
+    {
+      "id": "fullScreen",
+      "name": "Full Screen",
+      "symbol": "arrow.up.left.and.arrow.down.right",
+      "keys": "fn+f"
+    },
+    {
+      "id": "minimize",
+      "name": "Minimize",
+      "symbol": "minus.square",
+      "keys": "cmd+m"
+    },
+    {
+      "id": "hideApp",
+      "name": "Hide App",
+      "symbol": "eye.slash",
+      "keys": "cmd+h"
+    },
+    {
+      "id": "spotlight",
+      "name": "Spotlight",
+      "symbol": "magnifyingglass",
+      "keys": "cmd+space"
+    }
+  ]
+}

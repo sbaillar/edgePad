@@ -1,0 +1,56 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "category": "Apps",
+  "symbol": "safari",
+  "actions": [
+    {
+      "id": "newTab",
+      "name": "New Tab",
+      "symbol": "plus.square",
+      "keys": "cmd+t"
+    },
+    {
+      "id": "closeTab",
+      "name": "Close Tab",
+      "symbol": "xmark.square",
+      "keys": "cmd+w"
+    },
+    {
+      "id": "reopenTab",
+      "name": "Reopen Closed Tab",
+      "symbol": "arrow.uturn.backward.square",
+      "keys": "cmd+shift+t"
+    },
+    {
+      "id": "nextTab",
+      "name": "Next Tab",
+      "symbol": "arrow.right.square",
+      "keys": "ctrl+tab"
+    },
+    {
+      "id": "prevTab",
+      "name": "Previous Tab",
+      "symbol": "arrow.left.square",
+      "keys": "ctrl+shift+tab"
+    },
+    {
+      "id": "back",
+      "name": "Back",
+      "symbol": "chevron.backward",
+      "keys": "cmd+["
+    },
+    {
+      "id": "forward",
+      "name": "Forward",
+      "symbol": "chevron.forward",
+      "keys": "cmd+]"
+    },
+    {
+      "id": "reload",
+      "name": "Reload",
+      "symbol": "arrow.clockwise",
+      "keys": "cmd+r"
+    }
+  ]
+}

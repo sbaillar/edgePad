@@ -1,0 +1,26 @@
+{
+  "id": "google-meet",
+  "name": "Google Meet",
+  "category": "Meetings",
+  "symbol": "video.fill",
+  "actions": [
+    {
+      "id": "mute",
+      "name": "Mute / Unmute",
+      "symbol": "mic.slash.fill",
+      "keys": "cmd+d"
+    },
+    {
+      "id": "video",
+      "name": "Camera On / Off",
+      "symbol": "video.slash.fill",
+      "keys": "cmd+e"
+    },
+    {
+      "id": "raiseHand",
+      "name": "Raise / Lower Hand",
+      "symbol": "hand.raised.fill",
+      "keys": "ctrl+cmd+h"
+    }
+  ]
+}

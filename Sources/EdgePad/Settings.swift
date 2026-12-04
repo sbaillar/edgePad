@@ -35,7 +35,7 @@ final class SettingsModel: ObservableObject {
         accessibility = AXIsProcessTrusted()
         openAtLogin = SMAppService.mainApp.status == .enabled
         DispatchQueue.global().async {
-            let names = ((try? AppleHomePlugin.shortcutNames()) ?? []).sorted()
+            let names = ((try? Shortcuts.names()) ?? []).sorted()
             DispatchQueue.main.async { self.shortcuts = names }
         }
     }
@@ -85,6 +85,7 @@ private struct ZonesTab: View {
                     zoneSlider("Bottom strip width", $model.config.bottomWidth, color: .orange, range: Config.widthRange)
                     if model.config.topStrip {
                         zoneSlider("Top strip height", $model.config.topHeight, color: .teal)
+                        zoneSlider("Top strip width", $model.config.topWidth, color: .teal, range: Config.widthRange)
                     }
                     zoneSlider("Corner size", $model.config.cornerSize, color: .purple)
                     Toggle("Edge slides only start in the bottom quarter", isOn: $model.config.bottomQuarterOnly)
@@ -105,6 +106,7 @@ private struct ZonesTab: View {
                         model.config.leftWidth = d.leftWidth; model.config.rightWidth = d.rightWidth
                         model.config.bottomHeight = d.bottomHeight; model.config.cornerSize = d.cornerSize
                         model.config.bottomWidth = d.bottomWidth; model.config.topHeight = d.topHeight
+                        model.config.topWidth = d.topWidth
                     }
                 }
             }
@@ -153,10 +155,12 @@ struct TrackpadDiagram: View {
                          W: W, H: H, label: short(config.rightEdge))
                 }
                 if config.mediaStrip {
-                    zone(.orange, x: stripX, y: 0, w: config.bottomWidth, h: config.bottomHeight, W: W, H: H, label: "Bottom strip")
+                    zone(.orange, x: stripX, y: 0, w: config.bottomWidth, h: config.bottomHeight, W: W, H: H,
+                         label: stripLabel(config.swipeLeft, config.swipeRight, config.tap, config.bottomHold))
                 }
                 if config.topStrip {
-                    zone(.teal, x: 0, y: 1 - config.topHeight, w: 1, h: config.topHeight, W: W, H: H, label: "Top strip")
+                    zone(.teal, x: (1 - config.topWidth) / 2, y: 1 - config.topHeight, w: config.topWidth, h: config.topHeight,
+                         W: W, H: H, label: stripLabel(config.topSwipeLeft, config.topSwipeRight, config.topTap, config.topHold))
                 }
                 let ch = config.cornerSize * aspect
                 if let label = cornerLabel(tap: config.topLeftTap, double: config.topLeft, hold: config.topLeftHold) {
@@ -190,7 +194,7 @@ struct TrackpadDiagram: View {
         // Tall side strips get their label running up the strip, so words aren't broken.
         return Rectangle().fill(c.opacity(0.35))
             .overlay(Text(label).font(.system(size: 10, weight: .medium)).multilineTextAlignment(.center)
-                .lineLimit(tall ? 1 : 2).minimumScaleFactor(0.6)
+                .lineLimit(tall ? 1 : 5).minimumScaleFactor(0.45)
                 .frame(width: (tall ? zh : zw) - 4)
                 .rotationEffect(.degrees(tall ? -90 : 0))
                 .fixedSize(horizontal: tall, vertical: false))
@@ -205,8 +209,32 @@ struct TrackpadDiagram: View {
         return lines.map { $0.0 + describe($0.1) }.joined(separator: "\n")
     }
 
+    /// "← Previous Track · Next Track →  Tap: Play / Pause  Hold: …", only the set ones.
+    private func stripLabel(_ left: Action, _ right: Action, _ tap: Action, _ hold: Action) -> String {
+        let swipes = [left.type != .none ? "← " + describe(left) : nil, right.type != .none ? describe(right) + " →" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+        return [swipes.isEmpty ? nil : swipes,
+                tap.type != .none ? "Tap: " + describe(tap) : nil,
+                hold.type != .none ? "Hold: " + describe(hold) : nil].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    /// What an action does, as specifically as fits: "Microsoft Teams: Mute / Unmute", "⌘⇧4".
     private func describe(_ a: Action) -> String {
-        a.type == .plugin ? Plugins.resolve(a.value).map { $0.1.name.components(separatedBy: "  (")[0] } ?? "Plugin" : a.type.label
+        switch a.type {
+        case .plugin: Plugins.title(a.value) ?? "Plugin (not installed)"
+        case .keys: a.value.map(Keys.pretty) ?? a.type.label
+        case .shortcut: a.value ?? a.type.label
+        case .app: a.value.map(appName) ?? a.type.label
+        case .url: a.value.flatMap { URL(string: $0)?.host } ?? a.type.label
+        case .pressRelease: "Keys " + (a.value.map(Keys.pretty) ?? "") + (a.params?["release"].map { " → " + Keys.pretty($0) } ?? "")
+        case .mute: a.deviceName.map { "Mute \($0)" } ?? a.type.label
+        default: a.type.label
+        }
+    }
+
+    private func appName(_ v: String) -> String {
+        let url = v.hasPrefix("/") ? URL(fileURLWithPath: v) : NSWorkspace.shared.urlForApplication(withBundleIdentifier: v)
+        return url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? v
     }
 
     private func short(_ c: SlideControl) -> String {
@@ -377,11 +405,10 @@ private struct ActionEditor: View {
                 }
             })) {
             ForEach(Action.Kind.oneShot + (hold ? [.pressRelease] : [])) { Text($0.label).tag($0.rawValue) }
-            if action.type == .plugin, let ref = action.value,
-               Plugins.resolve(ref).map({ Plugins.disabled.contains($0.0.id) }) ?? true {
-                Text("\(ref) (plugin off or missing)").tag("plugin:" + ref)
+            if action.type == .plugin, let ref = action.value, Plugins.resolve(ref) == nil {
+                Text("\(ref) (plugin not installed)").tag("plugin:" + ref)
             }
-            ForEach(Plugins.enabled, id: \.id) { p in
+            ForEach(Plugins.all, id: \.id) { p in
                 Section(p.name) {
                     ForEach(p.actions) { a in Text(a.name).tag("plugin:\(p.id)/\(a.id)") }
                 }
@@ -401,6 +428,8 @@ private struct ActionEditor: View {
             KeyRecorder(title: "Shortcut", value: $action.value.orEmpty)
         case .shortcut:
             ShortcutPicker(title: "Shortcut", value: $action.value.orEmpty, names: model.shortcuts)
+            Text("For Apple Home: make a Shortcut with a Home action (\"Office Light Off\") and pick it here.")
+                .font(.caption).foregroundStyle(.secondary)
         case .shell:
             TextField("Command", text: $action.value.orEmpty, prompt: Text("open -a Terminal"))
                 .font(.system(.body, design: .monospaced))
@@ -501,13 +530,16 @@ private struct ShortcutPicker: View {
 }
 
 /// Click, then press a key combination. Esc cancels.
-private struct KeyRecorder: View {
+struct KeyRecorder: View {
     let title: String
     @Binding var value: String
     /// Also accept modifiers pressed and let go alone ("fn", "ctrl+option").
     var modifiersAlone = false
     /// Each recording adds to the list ("ctrl+option+d, return") instead of replacing it.
     var append = false
+    /// Offer a menu of common keystrokes; `onPick` hears which one (to name an action).
+    var common = true
+    var onPick: ((CommonKeys.Key) -> Void)? = nil
     @State private var monitor: Any?
     @State private var peak: NSEvent.ModifierFlags = []
     @State private var adding = false
@@ -524,6 +556,18 @@ private struct KeyRecorder: View {
                 }
                 if !value.isEmpty && monitor == nil {
                     Button { value = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless)
+                }
+                if common && monitor == nil {
+                    Menu {
+                        ForEach(CommonKeys.groups, id: \.0) { group in
+                            Section(group.0) {
+                                ForEach(group.1, id: \.keys) { k in
+                                    Button("\(k.name)   \(Keys.pretty(k.keys))") { value = k.keys; onPick?(k) }
+                                }
+                            }
+                        }
+                    } label: { Image(systemName: "list.bullet") }
+                    .menuStyle(.borderlessButton).fixedSize().help("Common keystrokes")
                 }
             }
         }
@@ -594,82 +638,6 @@ private struct PluginOptionEditor: View {
     private func load() async {
         do { choices = try await plugin.choices(for: option.id); error = nil }
         catch { self.error = "\(error)" }
-    }
-}
-
-private struct PluginsTab: View {
-    @ObservedObject var model: SettingsModel
-    @State private var url = HomeAssistantPlugin.shared.url
-    @State private var token = HomeAssistantPlugin.shared.token
-    @State private var status: String?
-    @State private var scripts = Plugins.scripts()
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(Plugins.builtIn + scripts, id: \.id) { p in
-                    Toggle(isOn: Binding(
-                        get: { !model.config.disabledPlugins.contains(p.id) },
-                        set: { on in
-                            model.config.disabledPlugins.removeAll { $0 == p.id }
-                            if !on { model.config.disabledPlugins.append(p.id) }
-                        })) {
-                        Label {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(p.name)
-                                Text(p.actions.map { $0.name.components(separatedBy: "  (")[0] }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        } icon: { Image(systemName: p.symbol) }
-                    }
-                }
-            } header: { Text("Plugins") } footer: {
-                Text("Switched-on plugins appear by name in every action menu (Strips & Corners). Switch off the ones you don't use to keep the menus short.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Home Assistant") {
-                TextField("Address", text: $url, prompt: Text("http://homeassistant.local:8123"))
-                SecureField("Access token", text: $token, prompt: Text("Long-lived access token"))
-                HStack {
-                    Button("Save and Test") { Task { await test() } }
-                    if let status { Text(status).font(.caption).foregroundStyle(status.hasPrefix("Connected") ? .green : .red) }
-                }
-                Text("Make a token in Home Assistant under your profile → Security → Long-lived access tokens. The token is kept in your keychain.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if url.lowercased().hasPrefix("http://") {
-                    Text("This address isn't encrypted: the token travels in the clear on your network. Use https if Home Assistant has it.")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-            }
-            Section("Apple Home") {
-                Text("Apple doesn't let Mac menu-bar apps control HomeKit directly. Make a Shortcut with a Home action (for example \"Office Light Off\"), then pick Apple Home → Run Home Shortcut in an action menu.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Script plugins") {
-                if scripts.isEmpty {
-                    Text("None yet. A plugin is a JSON file in the Plugins folder; see the README.").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(scripts, id: \.id) { p in
-                    LabeledContent(p.name, value: "\(p.actions.count) action\(p.actions.count == 1 ? "" : "s")")
-                }
-                HStack {
-                    Button("Open Plugins Folder") {
-                        try? FileManager.default.createDirectory(at: Plugins.folder, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(Plugins.folder)
-                    }
-                    Button("Reload") { scripts = Plugins.scripts(reload: true) }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func test() async {
-        HomeAssistantPlugin.shared.url = url
-        HomeAssistantPlugin.shared.token = token
-        status = "Testing…"
-        do { status = try await HomeAssistantPlugin.shared.test() }
-        catch { status = "\(error)" }
     }
 }
 

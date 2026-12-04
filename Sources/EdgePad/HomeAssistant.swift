@@ -6,7 +6,7 @@ import Security
 /// the login keychain.
 final class HomeAssistantPlugin: EdgePlugin {
     static let shared = HomeAssistantPlugin()
-    let id = "homeassistant", name = "Home Assistant", symbol = "house.circle.fill"
+    let id = "homeassistant", name = "Home Assistant", symbol = "house.circle.fill", category = "Home"
 
     private static let entity = PluginOption(id: "entity", label: "Device", kind: .choice)
     let actions = [

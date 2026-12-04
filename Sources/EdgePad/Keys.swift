@@ -29,7 +29,15 @@ enum Keys {
         let sym = ["cmd": "⌘", "ctrl": "⌃", "option": "⌥", "shift": "⇧", "fn": "fn ",
                    "return": "↩", "escape": "⎋", "space": "Space", "tab": "⇥", "delete": "⌫",
                    "left": "←", "right": "→", "up": "↑", "down": "↓"]
-        return s.split(separator: "+").map { sym[String($0)] ?? $0.uppercased() }.joined()
+        return s.split(separator: ",").map { combo in
+            combo.trimmingCharacters(in: .whitespaces).split(separator: "+").map { sym[String($0)] ?? $0.uppercased() }.joined()
+        }.joined(separator: ", ")
+    }
+
+    /// Whether every part of a combination is a known key or modifier.
+    static func isValid(_ spec: String) -> Bool {
+        let parts = spec.lowercased().split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }
+        return !parts.isEmpty && parts.allSatisfy { modifiers[$0] != nil || keyCodes[$0] != nil }
     }
 
     @discardableResult

@@ -1,0 +1,41 @@
+{
+  "id": "zoom",
+  "name": "Zoom",
+  "category": "Meetings",
+  "symbol": "video.fill",
+  "apps": [
+    "us.zoom.xos"
+  ],
+  "actions": [
+    {
+      "id": "mute",
+      "name": "Mute / Unmute",
+      "symbol": "mic.slash.fill",
+      "keys": "cmd+shift+a"
+    },
+    {
+      "id": "video",
+      "name": "Camera On / Off",
+      "symbol": "video.slash.fill",
+      "keys": "cmd+shift+v"
+    },
+    {
+      "id": "hangUp",
+      "name": "Leave",
+      "symbol": "phone.down.fill",
+      "keys": "cmd+w"
+    },
+    {
+      "id": "raiseHand",
+      "name": "Raise / Lower Hand",
+      "symbol": "hand.raised.fill",
+      "keys": "option+y"
+    },
+    {
+      "id": "shareScreen",
+      "name": "Share Screen",
+      "symbol": "rectangle.on.rectangle",
+      "keys": "cmd+shift+s"
+    }
+  ]
+}

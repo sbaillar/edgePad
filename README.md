@@ -15,8 +15,9 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 
 Actions: mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
 shell command, **keys on press and release** (press-and-hold slots: e.g. start dictation in
-an app on press, send Return on lift, like a Stream Deck push-to-talk button), or a **plugin**: System (lock screen, display off, sleep…), Home Assistant,
-Apple Home, Microsoft Teams, Zoom, Slack, or your own.
+an app on press, send Return on lift, like a Stream Deck push-to-talk button), or a **plugin**
+installed from this repo's catalog (Teams, Zoom, Slack, Google Meet, Spotify, Home Assistant,
+System, Windows & Desktop, Screenshots, Browser) or made in the built-in editor.
 
 - A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
   sideways move on a side edge, or a physical click give the touch back to macOS.
@@ -34,7 +35,7 @@ Settings (menu bar icon → **Settings…**, or open EdgePad again while it runs
 | Zones | Edges |
 |---|---|
 | ![Zones: to-scale trackpad diagram with live finger position and zone size sliders](docs/settings-zones.png) | ![Edges: what each side edge controls, with volume step size and device](docs/settings-edges.png) |
-| **Strip & Corners** | **General** |
+| **Strips & Corners** | **General** |
 | ![Strip & Corners: bottom strip swipes and tap, top-corner double-tap actions](docs/settings-strip.png) | ![General: gestures, haptics, login, automatic updates, permissions](docs/settings-general.png) |
 
 ## Install
@@ -82,22 +83,68 @@ Menu bar icon → **Settings…** (⌘,):
   Shift+Option), display brightness, keyboard backlight, or
   a custom control whose up/down steps run keyboard shortcuts, Shortcuts, or shell
   commands (`$EDGEPAD_DIRECTION` = up/down, `$EDGEPAD_FINE` = 1 with Shift+Option).
-- **Zones** also sets the bottom strip's width (centred; the side edges reach the bottom
-  where it doesn't) and the top strip's height.
+- **Zones** also sets the bottom and top strips' widths (centred; the side edges reach the
+  edge where a strip doesn't) and heights. The diagram names each zone's actual actions.
 - **Strips & Corners** — actions for the bottom and top strips (swipe left/right, tap, press
   and hold), three- and four-finger taps and double-taps anywhere, and each top corner's
   tap, double-tap and press-and-hold. With both a tap and a double-tap set, the tap waits
   0.4 s to rule out a double-tap. Press and hold starts after 0.35 s of keeping still and
   ends when you lift. (Two-finger taps are macOS's right-click, so EdgePad leaves them alone.)
   Every action menu lists the basic actions, then each switched-on plugin by name.
-- **Plugins** — switch each plugin on or off, Home Assistant connection, script plugins folder.
+- **Plugins** — installed plugins (edit, remove), New Plugin…, the catalog by category,
+  Home Assistant connection once installed.
 - **General** — on/off (⌃⌥⌘P), haptics by kind and strength (1–10), open at login, automatic updates, Accessibility status.
 
 ## Plugins
 
-Every action menu lists each switched-on plugin by name, with its actions under it
-(e.g. **Microsoft Teams → Mute / Unmute**). Switch off the ones you don't use in Settings →
-Plugins.
+Nothing is built in: install what you want from Settings → **Plugins**. The list comes from
+the [`plugins/`](plugins/) folder of this repo (a copy ships in the app for offline use), so
+new plugins show up without an app update. Installed plugins appear by name in every action
+menu, e.g. **Microsoft Teams → Mute / Unmute**; **Remove** takes one out of the menus again.
+
+| Category | Plugin | Actions |
+|---|---|---|
+| Meetings | Microsoft Teams | Mute ⌘⇧M · Camera ⌘⇧O · Hang Up ⌘⇧H · Accept with Video ⌘⇧V · Accept Audio ⌘⇧A · Decline ⌘⇧D · Raise Hand ⌘⇧K |
+| Meetings | Zoom | Mute ⌘⇧A · Camera ⌘⇧V · Leave ⌘W · Raise Hand ⌥Y · Share Screen ⌘⇧S |
+| Meetings | Slack | Huddle Mute ⌘⇧Space · Leave Huddle ⌘⇧H |
+| Meetings | Google Meet | Mute ⌘D · Camera ⌘E · Raise Hand ⌃⌘H (browser in front) |
+| Media | Spotify | Play/Pause · Next · Previous · Volume · Like |
+| Home | Home Assistant | Toggle / On / Off a device · Scene · Script · any service |
+| System | System | Lock Screen · Display Off · Lock and Display Off · Sleep · Screen Saver · Dark Mode |
+| System | Windows & Desktop | Mission Control · App Windows · Desktop Left/Right · Full Screen · Minimize · Hide · Spotlight |
+| System | Screenshots | Area · Screen · Area to Clipboard · Toolbar |
+| Apps | Browser | New/Close/Reopen Tab · Next/Previous Tab · Back · Forward · Reload |
+
+Plugins with an app (Teams, Zoom, Slack, Spotify) bring it forward for a moment to receive
+the keys, then put your previous app back. These are the vendors' default shortcuts.
+
+**Your own plugins**: Settings → Plugins → **New Plugin…**. Give it a name, optionally the app
+its keys go to, then add actions: each one presses **keys** (record them, or pick from the
+list of common keystrokes: copy, paste, tabs, Mission Control, screenshots, dictation…),
+opens a **link**, runs a **Shortcut**, or runs a **command**. **Edit** changes it later. It's
+saved as a JSON file in `~/Library/Application Support/EdgePad/Plugins/`:
+
+```json
+{ "id": "photoshop", "name": "Photoshop", "category": "Apps", "symbol": "paintbrush.fill",
+  "apps": ["com.adobe.Photoshop"],
+  "actions": [
+    { "id": "brush", "name": "Brush Tool", "keys": "b" },
+    { "id": "say", "name": "Say", "run": "say \"$EDGEPAD_TEXT\"",
+      "options": [ { "id": "text", "label": "Text", "placeholder": "Hello" } ] }
+  ] }
+```
+
+`run` goes to zsh, each option arriving as `$EDGEPAD_<ID>`. Plugins from the catalog can
+only press keys, open http(s) links and run Shortcuts, never commands. To add one to the
+catalog, put its file in `plugins/` and list it in `plugins/index.json`.
+
+**Home Assistant**: once installed, enter the address and a long-lived access token
+(Home Assistant → your profile → Security) under Settings → Plugins. The token is stored in
+your keychain; a toggle shows the device's new state, e.g. "Office Light: off". Use https
+where you can: over http the token crosses your network unencrypted.
+
+**Apple Home**: Apple doesn't let Mac menu-bar apps use HomeKit directly. Make a Shortcut
+with a Home action (e.g. "Office Light Off") and use the **Run Shortcut** action.
 
 ### Keys on press and release (dictation)
 
@@ -105,52 +152,6 @@ For a press-and-hold slot: optionally bring an app forward, send the **press** k
 them held down, for push-to-talk dictation like holding `fn`), and when you lift, let go,
 wait the delay you set for the text to land, then send the **release** keys, e.g. `Return`
 to send the message. Several release keys run one after another (`⌃⌥D, then ↩`).
-
-| Plugin | Actions |
-|---|---|
-| System | Lock Screen · Turn Off Display · Lock and Turn Off Display · Sleep · Start Screen Saver · Toggle Dark Mode |
-| Home Assistant | Toggle / Turn On / Turn Off a device (picked from your lights, switches, fans, covers…) · Activate Scene · Run Script · Call Service (any `domain.service` with optional JSON data) |
-| Apple Home | Run a Shortcut that contains a Home action · Open Home |
-| Microsoft Teams · Zoom · Slack | that app's call shortcuts (table below) |
-| Script plugins | whatever you define |
-
-**Teams, Zoom, Slack** send the app's own shortcut: the app comes forward for a moment, then
-your previous app is put back.
-
-| Command | Microsoft Teams | Zoom | Slack huddle |
-|---|---|---|---|
-| Mute / unmute | ⌘⇧M | ⌘⇧A | ⌘⇧Space |
-| Camera on / off | ⌘⇧O | ⌘⇧V | — |
-| Hang up / leave | ⌘⇧H | ⌘W (asks to confirm) | ⌘⇧H |
-| Accept call with video | ⌘⇧V | — | — |
-| Accept call (audio) | ⌘⇧A | — | — |
-| Decline call | ⌘⇧D | — | — |
-| Raise / lower hand | ⌘⇧K | ⌥Y | — |
-| Share screen | — | ⌘⇧S | — |
-
-These are the vendors' defaults; if you changed Zoom's, use a Keyboard Shortcut action.
-
-**Home Assistant**: Settings → Plugins → enter the address and a long-lived access token
-(Home Assistant → your profile → Security). The token is stored in your login keychain; the
-toggle shows the device's new state, e.g. "Office Light: off". Use https where you can:
-over http the token crosses your network unencrypted.
-
-**Apple Home**: Apple doesn't let Mac menu-bar apps use HomeKit directly. Make a Shortcut with
-a Home action (e.g. "Office Light Off"), then choose it under Apple Home → Run Home Shortcut.
-
-**Script plugins** are JSON files in `~/Library/Application Support/EdgePad/Plugins/`
-(Settings → Plugins → Open Plugins Folder):
-
-```json
-{ "id": "sonos", "name": "Sonos", "symbol": "hifispeaker.fill",
-  "actions": [
-    { "id": "pause", "name": "Pause", "run": "curl -s http://sonos.local:5005/pause" },
-    { "id": "say", "name": "Say", "run": "say \"$EDGEPAD_TEXT\"",
-      "options": [ { "id": "text", "label": "Text", "placeholder": "Hello" } ] }
-  ] }
-```
-
-`run` goes to zsh; each option arrives as `$EDGEPAD_<ID>`. `symbol` is an SF Symbol name.
 
 ## Security
 

@@ -1,0 +1,23 @@
+{
+  "id": "slack",
+  "name": "Slack",
+  "category": "Meetings",
+  "symbol": "bubble.left.and.bubble.right.fill",
+  "apps": [
+    "com.tinyspeck.slackmacgap"
+  ],
+  "actions": [
+    {
+      "id": "mute",
+      "name": "Huddle Mute / Unmute",
+      "symbol": "mic.slash.fill",
+      "keys": "cmd+shift+space"
+    },
+    {
+      "id": "hangUp",
+      "name": "Leave Huddle",
+      "symbol": "phone.down.fill",
+      "keys": "cmd+shift+h"
+    }
+  ]
+}

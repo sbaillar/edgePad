@@ -7,7 +7,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private let tap = EventTap()
     private var touch: Multitouch?
     private var status: NSStatusItem!
-    private lazy var model = SettingsModel(config: Config.load())
+    private lazy var model: SettingsModel = {
+        var cfg = Config.load()
+        Plugins.installedModules = Set(cfg.installedModules)
+        Catalog.migrate(&cfg)
+        return SettingsModel(config: cfg)
+    }()
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ note: Notification) {

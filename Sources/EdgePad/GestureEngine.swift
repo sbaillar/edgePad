@@ -71,7 +71,7 @@ final class GestureEngine {
             lock.lock(); cfg = newValue; if !newValue.enabled { endTrack() }; lock.unlock()
             Haptics.steps = newValue.haptics; Haptics.media = newValue.hapticMedia; Haptics.actions = newValue.hapticActions
             Haptics.strength = newValue.hapticStrength
-            Plugins.disabled = Set(newValue.disabledPlugins)
+            Plugins.installedModules = Set(newValue.installedModules)
         }
     }
 
@@ -172,7 +172,7 @@ final class GestureEngine {
             if nx < cw, [cfg.topLeft, cfg.topLeftTap, cfg.topLeftHold].contains(where: { $0.type != .none }) { return .corner("topLeft") }
             if nx > 1 - cw, [cfg.topRight, cfg.topRightTap, cfg.topRightHold].contains(where: { $0.type != .none }) { return .corner("topRight") }
         }
-        if cfg.topStrip && ny > 1 - cfg.topHeight { return .top }
+        if cfg.topStrip && ny > 1 - cfg.topHeight && abs(nx - 0.5) <= cfg.topWidth / 2 { return .top }
         if cfg.mediaStrip && ny < cfg.bottomHeight && abs(nx - 0.5) <= cfg.bottomWidth / 2 { return .bottom }
         if cfg.bottomQuarterOnly && ny > 0.25 { return nil }
         if nx < cfg.leftWidth, cfg.leftEdge.kind != .none { return .left }
