@@ -20,7 +20,9 @@ Apple Home, Microsoft Teams, Zoom, Slack, or your own.
   sideways move on a side edge, or a physical click give the touch back to macOS.
 - Hold **Shift+Option** while sliding for fine (1%) steps.
 - The pointer freezes during a slide and returns to where it was.
-- Haptic tick per step on Force Touch trackpads.
+- Haptic feedback on Force Touch trackpads, chosen separately for volume/brightness steps,
+  media controls, and plugins and other actions.
+- **⌃⌥⌘P** pauses or resumes all gestures (also in the menu).
 
 ## Screenshots
 
@@ -53,6 +55,7 @@ as the copy you have.
 
 ```bash
 scripts/make-signing-identity.sh                 # once: a stable "EdgePad Dev" signing identity
+scripts/secure-signing-key.sh                    # once: move it to its own auto-locking keychain
 ./build-app.sh                                   # → build/EdgePad.app (SIGN_ID=- for ad-hoc)
 cp -R build/EdgePad.app /Applications/ && open /Applications/EdgePad.app
 ```
@@ -81,7 +84,7 @@ Menu bar icon → **Settings…** (⌘,):
   both a tap and a double-tap set, the tap waits 0.4 s to rule out a double-tap. (Two-finger
   taps are macOS's right-click, so EdgePad leaves them alone.)
 - **Plugins** — Home Assistant connection, script plugins folder.
-- **General** — on/off, haptics, open at login, automatic updates, Accessibility status.
+- **General** — on/off (⌃⌥⌘P), haptics by kind, open at login, automatic updates, Accessibility status.
 
 ## Plugins
 
@@ -168,6 +171,10 @@ a Home action (e.g. "Office Light Off"), then choose it under Apple Home → Run
   held (dragging, tap-to-drag, drag lock), within 0.4 s of other use (pointing, two-finger
   scrolling, a drag you're re-gripping), or when a second finger joins. A slide also waits
   80 ms before acting, so the first finger of a scroll can't nudge the volume.
+- Palms and resting thumbs: a touch within 0.5 s of typing, one that rests 0.8 s without
+  sliding, or one far larger than the fingers you've used for gestures is ignored.
+- A Magic Trackpad that connects or disconnects is picked up on its own (IOKit
+  notification, no polling); wake from sleep restarts the trackpads too.
 - A session event tap drops clicks/drags during a slide and the tap-to-click right after a
   corner or play/pause tap.
 
@@ -175,6 +182,9 @@ a Home action (e.g. "Office Light Off"), then choose it under Apple Home → Run
 
 - Private API: a future macOS could change the contact struct (the app checks its 96-byte
   size and refuses to start if it changes).
+- The signing key: after `scripts/secure-signing-key.sh` it sits in its own keychain that
+  locks after 10 minutes and on sleep, so a build or release asks for its password then.
+  Keep the backup it writes; installed copies accept updates only from that certificate.
 - Brightness does nothing on external displays (Mac mini / Studio / clamshell).
 - With tap-to-click on, the click from a corner tap can occasionally race the lift and get
   through. Tunables (mm/seconds) are at the top of `GestureEngine.swift`.

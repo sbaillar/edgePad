@@ -556,8 +556,16 @@ private struct GeneralTab: View {
         Form {
             Section {
                 Toggle("Gestures on", isOn: $model.config.enabled)
-                Toggle("Haptic feedback", isOn: $model.config.haptics)
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
+                LabeledContent("Pause or resume gestures") { Text("⌃⌥⌘P").foregroundStyle(.secondary) }
+            }
+            Section {
+                Toggle("Volume and brightness steps", isOn: $model.config.haptics)
+                Toggle("Media: play/pause, next, previous, mute", isOn: $model.config.hapticMedia)
+                Toggle("Plugins and other actions", isOn: $model.config.hapticActions)
+            } header: { Text("Haptic feedback") } footer: {
+                Text("Force Touch trackpads only, and only felt while a finger is on the pad: a tap ticks as it's recognised.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Updates") {
                 Toggle("Install updates automatically", isOn: $model.config.autoUpdate)

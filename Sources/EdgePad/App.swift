@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
@@ -36,6 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         touch = mt
         Multitouch.onFrame = { [engine] frame in engine.handle(frame) }
         mt.restart()
+        mt.watchDevices { [weak self] in              // a Magic Trackpad connected or went away
+            NSLog("EdgePad: trackpads changed; rescanning")
+            self?.rescan()
+        }
+        registerPauseHotKey()
 
         // Accessibility is needed to post keys and to filter clicks. Ask once, then keep
         // checking so the app starts working the moment it is granted.
@@ -87,7 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             menu.addItem(item("⚠︎ Grant Accessibility Access…", #selector(openAccessibility)))
             menu.addItem(.separator())
         }
-        let on = item("Gestures On", #selector(toggleEnabled))
+        let on = item("Gestures On", #selector(toggleEnabled), key: "p")
+        on.keyEquivalentModifierMask = [.control, .option, .command]
         on.state = model.config.enabled ? .on : .off
         menu.addItem(on)
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
@@ -105,7 +112,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func checkUpdates() { Updater.shared.check(manual: true) }
 
-    @objc private func toggleEnabled() { model.config.enabled.toggle() }
+    @objc private func toggleEnabled() {
+        model.config.enabled.toggle()
+        let on = model.config.enabled
+        HUD.shared.show(title: "EdgePad", symbol: on ? "hand.point.up.left.fill" : "pause.circle.fill",
+                        level: nil, detail: on ? "Gestures on" : "Gestures paused")
+    }
+
+    /// ⌃⌥⌘P anywhere pauses or resumes gestures (a system hot key: needs no permission and
+    /// sees no other keys).
+    private func registerPauseHotKey() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, refcon in
+            guard let refcon else { return noErr }
+            let app = Unmanaged<AppDelegate>.fromOpaque(refcon).takeUnretainedValue()
+            DispatchQueue.main.async { app.toggleEnabled() }
+            return noErr
+        }, 1, &spec, me, nil)
+        var ref: EventHotKeyRef?
+        let id = EventHotKeyID(signature: OSType(0x45445044), id: 1)      // 'EDPD'
+        if RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(controlKey | optionKey | cmdKey), id,
+                               GetApplicationEventTarget(), 0, &ref) != noErr {
+            NSLog("EdgePad: ⌃⌥⌘P is taken by another app; use the menu to pause")
+        }
+    }
     @objc private func rescan() { engine.resetTouches(); touch?.restart() }
     @objc private func openAccessibility() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)

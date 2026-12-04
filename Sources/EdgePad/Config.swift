@@ -107,7 +107,9 @@ struct Config: Codable, Equatable {
     var sensitivity = 1.0
     var bottomQuarterOnly = false
     var requireModifier: String? = nil
-    var haptics = true
+    var haptics = true                 // volume / brightness steps
+    var hapticMedia = true             // play/pause, next, previous, mute
+    var hapticActions = false          // plugins and other actions
     var autoUpdate = true
     var rightEdge = SlideControl.volume
     var leftEdge = SlideControl.brightness
@@ -142,6 +144,8 @@ struct Config: Codable, Equatable {
         bottomQuarterOnly = get(.bottomQuarterOnly, d.bottomQuarterOnly)
         requireModifier = get(.requireModifier, d.requireModifier)
         haptics = get(.haptics, d.haptics)
+        hapticMedia = get(.hapticMedia, d.hapticMedia)
+        hapticActions = get(.hapticActions, d.hapticActions)
         autoUpdate = get(.autoUpdate, d.autoUpdate)
         rightEdge = get(.rightEdge, d.rightEdge)
         leftEdge = get(.leftEdge, d.leftEdge)

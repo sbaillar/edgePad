@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 
 // Raw trackpad contacts from the private MultitouchSupport framework, loaded with dlopen
 // so nothing links against a private framework at build time. Layout matches the C
@@ -29,7 +30,7 @@ typealias MTContactCallback = @convention(c) (MTDeviceRef?, UnsafeMutableRawPoin
 
 /// A touch frame: contacts currently on the pad, with positions in millimetres.
 struct TouchFrame {
-    struct Contact { let id: Int32; let x: Double; let y: Double; let nx: Double; let ny: Double }
+    struct Contact { let id: Int32; let x: Double; let y: Double; let nx: Double; let ny: Double; var size = 0.0 }
     let device: UInt
     let contacts: [Contact]
     let time: Double
@@ -100,6 +101,46 @@ final class Multitouch {
     }
 
     var deviceCount: Int { devices.count }
+
+    // MARK: trackpads coming and going
+
+    private var notifyPort: IONotificationPortRef?
+    private var iterators: [io_iterator_t] = []
+    private var onDevicesChanged: (() -> Void)?
+
+    /// Calls `changed` (main thread, once things settle) when a trackpad connects or goes
+    /// away, e.g. a Magic Trackpad switched on or paired. Event-driven: no polling.
+    func watchDevices(_ changed: @escaping () -> Void) {
+        guard notifyPort == nil, let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
+        notifyPort = port
+        onDevicesChanged = changed
+        IONotificationPortSetDispatchQueue(port, .main)
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        let callback: IOServiceMatchingCallback = { refcon, iterator in
+            Multitouch.drain(iterator)
+            guard let refcon else { return }
+            Unmanaged<Multitouch>.fromOpaque(refcon).takeUnretainedValue().devicesChanged()
+        }
+        for kind in [kIOFirstMatchNotification, kIOTerminatedNotification] {
+            var it: io_iterator_t = 0
+            if IOServiceAddMatchingNotification(port, kind, IOServiceMatching("AppleMultitouchDevice"), callback, me, &it) == KERN_SUCCESS {
+                Multitouch.drain(it)                // arms the notification; existing pads are already started
+                iterators.append(it)
+            }
+        }
+    }
+
+    private static func drain(_ it: io_iterator_t) {
+        while case let o = IOIteratorNext(it), o != 0 { IOObjectRelease(o) }
+    }
+
+    private var pending: DispatchWorkItem?
+    private func devicesChanged() {
+        pending?.cancel()                           // a pad shows up as several services at once
+        let work = DispatchWorkItem { [weak self] in self?.onDevicesChanged?() }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
 }
 
 private let contactCallback: MTContactCallback = { device, touches, count, timestamp, _ in
@@ -115,7 +156,7 @@ private let contactCallback: MTContactCallback = { device, touches, count, times
             // 3...5 = making/touching/breaking contact. Hover and linger states are not contact.
             guard (3...5).contains(t.state) else { continue }
             let nx = Double(t.normalized.position.x), ny = Double(t.normalized.position.y)
-            contacts.append(.init(id: t.identifier, x: nx * w, y: ny * h, nx: nx, ny: ny))
+            contacts.append(.init(id: t.identifier, x: nx * w, y: ny * h, nx: nx, ny: ny, size: Double(t.majorAxis)))
         }
     }
     handler(TouchFrame(device: key, contacts: contacts, time: timestamp, widthMM: w, heightMM: h))
