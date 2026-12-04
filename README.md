@@ -15,6 +15,16 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 - The pointer freezes during a slide and returns to where it was.
 - Haptic tick per step on Force Touch trackpads.
 
+## Screenshots
+
+Settings (menu bar icon → **Settings…**, or open EdgePad again while it runs):
+
+| Zones | Edges |
+|---|---|
+| ![Zones: to-scale trackpad diagram with live finger position and zone size sliders](docs/settings-zones.png) | ![Edges: what each side edge controls, with volume step size and device](docs/settings-edges.png) |
+| **Strip & Corners** | **General** |
+| ![Strip & Corners: bottom strip swipes and tap, top-corner double-tap actions](docs/settings-strip.png) | ![General: gestures, haptics, login, automatic updates, permissions](docs/settings-general.png) |
+
 ## Install
 
 ```bash

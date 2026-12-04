@@ -41,12 +41,14 @@ final class SettingsModel: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    @AppStorage("settingsTab") private var tab = "zones"     // reopens on the last tab
+
     var body: some View {
-        TabView {
-            ZonesTab(model: model).tabItem { Label("Zones", systemImage: "rectangle.dashed") }
-            EdgesTab(model: model).tabItem { Label("Edges", systemImage: "arrow.up.and.down") }
-            StripTab(model: model).tabItem { Label("Strip & Corners", systemImage: "hand.tap") }
-            GeneralTab(model: model).tabItem { Label("General", systemImage: "gearshape") }
+        TabView(selection: $tab) {
+            ZonesTab(model: model).tabItem { Label("Zones", systemImage: "rectangle.dashed") }.tag("zones")
+            EdgesTab(model: model).tabItem { Label("Edges", systemImage: "arrow.up.and.down") }.tag("edges")
+            StripTab(model: model).tabItem { Label("Strip & Corners", systemImage: "hand.tap") }.tag("strip")
+            GeneralTab(model: model).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
         }
         .padding(12)
         .frame(width: 640, height: 600)
@@ -160,10 +162,15 @@ struct TrackpadDiagram: View {
 
     // x, y, w, h in normalized pad coordinates (y up from the bottom).
     private func zone(_ c: Color, x: Double, y: Double, w: Double, h: Double, W: Double, H: Double, label: String) -> some View {
-        Rectangle().fill(c.opacity(0.35))
+        let zw = max(w * W, 1), zh = max(h * H, 1), tall = zh > zw * 1.5
+        // Tall side strips get their label running up the strip, so words aren't broken.
+        return Rectangle().fill(c.opacity(0.35))
             .overlay(Text(label).font(.system(size: 10, weight: .medium)).multilineTextAlignment(.center)
-                .minimumScaleFactor(0.5).padding(2))
-            .frame(width: max(w * W, 1), height: max(h * H, 1))
+                .lineLimit(tall ? 1 : 2).minimumScaleFactor(0.6)
+                .frame(width: (tall ? zh : zw) - 4)
+                .rotationEffect(.degrees(tall ? -90 : 0))
+                .fixedSize(horizontal: tall, vertical: false))
+            .frame(width: zw, height: zh)
             .offset(x: x * W, y: (1 - y - h) * H)
     }
 
