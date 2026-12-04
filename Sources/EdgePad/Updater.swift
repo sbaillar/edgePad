@@ -164,15 +164,15 @@ final class Updater: ObservableObject {
             case "$old" in *.app) ;; *) exit 2 ;; esac
             i=0; while /bin/kill -0 "$pid" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 3; /bin/sleep 0.1; done
             staged="$old.new-$$"; aside="$old.previous-$$"
-            fail() { /bin/rm -rf -- "$staged"; /usr/bin/open "$old"; exit "$1"; }
+            trap '/bin/rm -rf -- "$(/usr/bin/dirname "$new")"; /usr/bin/open "$old"' EXIT   # whatever happens, EdgePad comes back
+            trap 'exit 7' HUP INT TERM
+            fail() { /bin/rm -rf -- "$staged"; exit "$1"; }
             /usr/bin/ditto -- "$new" "$staged" || fail 4
             [ -d "$staged" ] && [ ! -L "$staged" ] || fail 4
             /usr/bin/codesign --verify --deep --strict -R="$req" "$staged" || fail 5
             [ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$staged/Contents/Info.plist")" = "$version" ] || fail 5
             /bin/mv -- "$old" "$aside" || fail 6
             if /bin/mv -- "$staged" "$old"; then /bin/rm -rf -- "$aside"; else /bin/mv -- "$aside" "$old"; fail 6; fi
-            /bin/rm -rf -- "$(/usr/bin/dirname "$new")"
-            /usr/bin/open "$old"
             """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
