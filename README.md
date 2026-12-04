@@ -10,7 +10,7 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 | Left edge | slide up/down | display brightness (built-in screens only) |
 | Bottom strip | swipe left/right · tap · press and hold | previous/next track · play/pause · your action |
 | Top strip (off by default) | swipe left/right · tap · press and hold | your actions |
-| Top corners | tap · double-tap · press and hold | your actions |
+| Corners (all four) | tap · double-tap · press and hold | your actions (top left: mute) |
 | Anywhere | 3- or 4-finger tap · double-tap | your actions |
 
 Actions: mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
@@ -86,8 +86,9 @@ Menu bar icon → **Settings…** (⌘,):
 - **Zones** also sets the bottom and top strips' widths (centred; the side edges reach the
   edge where a strip doesn't) and heights. The diagram names each zone's actual actions.
 - **Strips & Corners** — actions for the bottom and top strips (swipe left/right, tap, press
-  and hold), three- and four-finger taps and double-taps anywhere, and each top corner's
-  tap, double-tap and press-and-hold. With both a tap and a double-tap set, the tap waits
+  and hold), three- and four-finger taps and double-taps anywhere, and each corner's
+  tap, double-tap and press-and-hold. A bottom corner with an action takes over from the
+  bottom strip and side edge where they overlap; one left at Nothing stays part of them. With both a tap and a double-tap set, the tap waits
   0.4 s to rule out a double-tap. Press and hold starts after 0.35 s of keeping still and
   ends when you lift. (Two-finger taps are macOS's right-click, so EdgePad leaves them alone.)
   Every action menu lists the basic actions, then each switched-on plugin by name.

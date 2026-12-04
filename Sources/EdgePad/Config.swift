@@ -142,6 +142,13 @@ struct Config: Codable, Equatable {
     var topRightTap = Action.none
     var topLeftHold = Action.none
     var topRightHold = Action.none
+    // Bottom corners, same pattern: bottomLeft/bottomRight double-tap, *Tap single, *Hold press and hold.
+    var bottomLeft = Action.none
+    var bottomRight = Action.none
+    var bottomLeftTap = Action.none
+    var bottomRightTap = Action.none
+    var bottomLeftHold = Action.none
+    var bottomRightHold = Action.none
     // Taps with several fingers anywhere on the pad (two-finger taps are macOS's right-click).
     var threeFingerTap = Action.none
     var threeFingerDoubleTap = Action.none
@@ -190,6 +197,12 @@ struct Config: Codable, Equatable {
         topRightTap = get(.topRightTap, d.topRightTap)
         topLeftHold = get(.topLeftHold, d.topLeftHold)
         topRightHold = get(.topRightHold, d.topRightHold)
+        bottomLeft = get(.bottomLeft, d.bottomLeft)
+        bottomRight = get(.bottomRight, d.bottomRight)
+        bottomLeftTap = get(.bottomLeftTap, d.bottomLeftTap)
+        bottomRightTap = get(.bottomRightTap, d.bottomRightTap)
+        bottomLeftHold = get(.bottomLeftHold, d.bottomLeftHold)
+        bottomRightHold = get(.bottomRightHold, d.bottomRightHold)
         threeFingerTap = get(.threeFingerTap, d.threeFingerTap)
         threeFingerDoubleTap = get(.threeFingerDoubleTap, d.threeFingerDoubleTap)
         fourFingerTap = get(.fourFingerTap, d.fourFingerTap)
@@ -203,8 +216,29 @@ struct Config: Codable, Equatable {
     static let actionPaths: [WritableKeyPath<Config, Action>] = [
         \.swipeLeft, \.swipeRight, \.tap, \.bottomHold, \.topSwipeLeft, \.topSwipeRight, \.topTap, \.topHold,
         \.topLeft, \.topRight, \.topLeftTap, \.topRightTap, \.topLeftHold, \.topRightHold,
+        \.bottomLeft, \.bottomRight, \.bottomLeftTap, \.bottomRightTap, \.bottomLeftHold, \.bottomRightHold,
         \.threeFingerTap, \.threeFingerDoubleTap, \.fourFingerTap, \.fourFingerDoubleTap,
     ]
+    static let corners = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
+
+    /// A corner's tap, double-tap and press-and-hold slots, by name ("topLeft", "bottomRight", …).
+    static func cornerPaths(_ name: String) -> (tap: WritableKeyPath<Config, Action>,
+                                                double: WritableKeyPath<Config, Action>,
+                                                hold: WritableKeyPath<Config, Action>) {
+        switch name {
+        case "topLeft": (\.topLeftTap, \.topLeft, \.topLeftHold)
+        case "topRight": (\.topRightTap, \.topRight, \.topRightHold)
+        case "bottomLeft": (\.bottomLeftTap, \.bottomLeft, \.bottomLeftHold)
+        default: (\.bottomRightTap, \.bottomRight, \.bottomRightHold)
+        }
+    }
+
+    /// Whether any of a corner's gestures is set; an unset corner is ordinary trackpad.
+    func cornerUsed(_ name: String) -> Bool {
+        let p = Config.cornerPaths(name)
+        return [self[keyPath: p.tap], self[keyPath: p.double], self[keyPath: p.hold]].contains { $0.type != .none }
+    }
+
     static func clampZone(_ v: Double) -> Double { min(max(v, zoneRange.lowerBound), zoneRange.upperBound) }
 
     static let url: URL = {

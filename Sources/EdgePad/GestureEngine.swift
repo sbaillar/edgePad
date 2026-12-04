@@ -168,9 +168,9 @@ final class GestureEngine {
     /// so their height fraction scales with the pad's aspect ratio (width / height).
     static func zone(_ cfg: Config, nx: Double, ny: Double, aspect: Double) -> Zone? {
         let cw = cfg.cornerSize, ch = cfg.cornerSize * aspect
-        if ny > 1 - ch {
-            if nx < cw, [cfg.topLeft, cfg.topLeftTap, cfg.topLeftHold].contains(where: { $0.type != .none }) { return .corner("topLeft") }
-            if nx > 1 - cw, [cfg.topRight, cfg.topRightTap, cfg.topRightHold].contains(where: { $0.type != .none }) { return .corner("topRight") }
+        if ny > 1 - ch || ny < ch, nx < cw || nx > 1 - cw {
+            let name = (ny > 1 - ch ? "top" : "bottom") + (nx < cw ? "Left" : "Right")
+            if cfg.cornerUsed(name) { return .corner(name) }
         }
         if cfg.topStrip && ny > 1 - cfg.topHeight && abs(nx - 0.5) <= cfg.topWidth / 2 { return .top }
         if cfg.mediaStrip && ny < cfg.bottomHeight && abs(nx - 0.5) <= cfg.bottomWidth / 2 { return .bottom }
@@ -188,7 +188,7 @@ final class GestureEngine {
         switch z {
         case .bottom: cfg.bottomHold
         case .top: cfg.topHold
-        case .corner(let name): name == "topLeft" ? cfg.topLeftHold : cfg.topRightHold
+        case .corner(let name): cfg[keyPath: Config.cornerPaths(name).hold]
         case .left, .right: nil
         }
     }
@@ -245,8 +245,8 @@ final class GestureEngine {
         case .corner(let name) where !isTap:
             NSLog("EdgePad: %@ touch not a tap (%.2fs, moved %.1fmm)", name, time - t.startTime, t.maxMove)
         case .corner(let name) where isTap:
-            let double = name == "topLeft" ? cfg.topLeft : cfg.topRight
-            let single = name == "topLeft" ? cfg.topLeftTap : cfg.topRightTap
+            let paths = Config.cornerPaths(name)
+            let double = cfg[keyPath: paths.double], single = cfg[keyPath: paths.tap]
             tapToken += 1
             if let last = lastTap, last.corner == name, time - last.time < doubleTapGap {
                 lastTap = nil                                       // second tap: the pending single is cancelled

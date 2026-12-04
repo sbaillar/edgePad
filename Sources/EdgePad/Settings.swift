@@ -163,11 +163,12 @@ struct TrackpadDiagram: View {
                          W: W, H: H, label: stripLabel(config.topSwipeLeft, config.topSwipeRight, config.topTap, config.topHold))
                 }
                 let ch = config.cornerSize * aspect
-                if let label = cornerLabel(tap: config.topLeftTap, double: config.topLeft, hold: config.topLeftHold) {
-                    zone(.purple, x: 0, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: label)
-                }
-                if let label = cornerLabel(tap: config.topRightTap, double: config.topRight, hold: config.topRightHold) {
-                    zone(.purple, x: 1 - config.cornerSize, y: 1 - ch, w: config.cornerSize, h: ch, W: W, H: H, label: label)
+                ForEach(Config.corners, id: \.self) { name in
+                    let p = Config.cornerPaths(name)
+                    if let label = cornerLabel(tap: config[keyPath: p.tap], double: config[keyPath: p.double], hold: config[keyPath: p.hold]) {
+                        zone(.purple, x: name.hasSuffix("Left") ? 0 : 1 - config.cornerSize, y: name.hasPrefix("top") ? 1 - ch : 0,
+                             w: config.cornerSize, h: ch, W: W, H: H, label: label)
+                    }
                 }
                 if let t = touch {
                     let z = GestureEngine.zone(config, nx: t.x, ny: t.y, aspect: aspect)
@@ -374,6 +375,8 @@ private struct StripTab: View {
                     Menu("Set Up…") {
                         Button("Top Left Corner") { claudeCorner("topLeft") }
                         Button("Top Right Corner") { claudeCorner("topRight") }
+                        Button("Bottom Left Corner") { claudeCorner("bottomLeft") }
+                        Button("Bottom Right Corner") { claudeCorner("bottomRight") }
                     }
                     .fixedSize()
                 }
@@ -381,17 +384,20 @@ private struct StripTab: View {
                 Text("Uses the shortcuts set in the Claude app: tap for Quick Entry, double-tap for a new chat, press and hold to dictate into Claude — lift to send. Replaces that corner's actions.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Top left corner") {
-                ActionEditor(title: "Tap", action: $model.config.topLeftTap, model: model)
-                ActionEditor(title: "Double-tap", action: $model.config.topLeft, model: model)
-                ActionEditor(title: "Press and hold", action: $model.config.topLeftHold, model: model, hold: true)
-            }
-            Section("Top right corner") {
-                ActionEditor(title: "Tap", action: $model.config.topRightTap, model: model)
-                ActionEditor(title: "Double-tap", action: $model.config.topRight, model: model)
-                ActionEditor(title: "Press and hold", action: $model.config.topRightHold, model: model, hold: true)
-                Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts after 0.35 s of keeping still and ends when you lift. A corner with everything set to Nothing behaves like normal trackpad.")
-                    .font(.caption).foregroundStyle(.secondary)
+            ForEach(Config.corners, id: \.self) { name in
+                let p = Config.cornerPaths(name)
+                Section {
+                    ActionEditor(title: "Tap", action: $model.config[dynamicMember: p.tap], model: model)
+                    ActionEditor(title: "Double-tap", action: $model.config[dynamicMember: p.double], model: model)
+                    ActionEditor(title: "Press and hold", action: $model.config[dynamicMember: p.hold], model: model, hold: true)
+                } header: {
+                    Text(cornerTitle(name))
+                } footer: {
+                    if name == "bottomRight" {
+                        Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts after 0.35 s of keeping still and ends when you lift. A corner with everything set to Nothing behaves like normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap; touches just after typing are ignored, so a resting palm won't set them off.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -401,6 +407,11 @@ private struct StripTab: View {
 /// What a gesture does: the basic actions, then every switched-on plugin's actions listed
 /// under the plugin's name, all in one menu.
 extension StripTab {
+    func cornerTitle(_ name: String) -> String {
+        ["topLeft": "Top left corner", "topRight": "Top right corner",
+         "bottomLeft": "Bottom left corner", "bottomRight": "Bottom right corner"][name] ?? name
+    }
+
     func claudeCorner(_ corner: String) {
         do { try ClaudeApp.applyCorner(corner, to: &model.config) }
         catch {

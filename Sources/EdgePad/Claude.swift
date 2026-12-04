@@ -68,7 +68,7 @@ enum ClaudeApp {
             hold = Action(type: .pressRelease, value: d, with: bundleID)
             hold.params = ["release": "return", "delay": "0.5"]
         }
-        if corner == "topLeft" { cfg.topLeftTap = tap; cfg.topLeft = double; cfg.topLeftHold = hold }
-        else { cfg.topRightTap = tap; cfg.topRight = double; cfg.topRightHold = hold }
+        let p = Config.cornerPaths(corner)
+        cfg[keyPath: p.tap] = tap; cfg[keyPath: p.double] = double; cfg[keyPath: p.hold] = hold
     }
 }
