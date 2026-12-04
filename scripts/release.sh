@@ -24,8 +24,8 @@ echo "$version" > VERSION
 
 SIGN_ID="EdgePad Dev" ./build-app.sh
 codesign --verify --deep --strict build/EdgePad.app
-codesign -dvv build/EdgePad.app 2>&1 | grep -q '^Authority=EdgePad Dev$' \
-  || { echo "release: build isn't signed by EdgePad Dev" >&2; exit 1; }
+sig="$(codesign -dvv build/EdgePad.app 2>&1)"
+grep -qx 'Authority=EdgePad Dev' <<<"$sig" || { echo "release: build isn't signed by EdgePad Dev" >&2; exit 1; }
 zip="build/EdgePad-$version.zip"
 rm -f "$zip"
 ditto -c -k --keepParent build/EdgePad.app "$zip"
