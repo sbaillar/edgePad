@@ -33,6 +33,9 @@ brew trust sbaillar/edgepad          # Homebrew asks you to trust third-party ta
 brew install --cask edgepad
 ```
 
+Or download `EdgePad-<version>.dmg` from [Releases](https://github.com/sbaillar/edgePad/releases/latest),
+open it and drag **EdgePad** onto **Applications**.
+
 EdgePad isn't notarized, so the first launch is blocked: open it once, then System Settings →
 Privacy & Security → **Open Anyway**. After that it **updates itself** from GitHub releases
 (checked at launch and every 6 hours; turn off under Settings → General, or use the menu's
@@ -47,7 +50,7 @@ scripts/make-signing-identity.sh                 # once: a stable "EdgePad Dev" 
 cp -R build/EdgePad.app /Applications/ && open /Applications/EdgePad.app
 ```
 
-Releasing: `scripts/release.sh [patch|minor|major] "notes"` bumps `VERSION`, builds, zips,
+Releasing: `scripts/release.sh [patch|minor|major] "notes"` bumps `VERSION`, builds, makes the zip and DMG,
 updates `Casks/edgepad.rb`, tags, pushes and creates the GitHub release.
 
 Grant **Accessibility** when asked (System Settings → Privacy & Security → Accessibility);

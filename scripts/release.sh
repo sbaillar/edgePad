@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 part="${1:-patch}"; notes="${2:-}"
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release: run on main" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "release: commit or stash changes first" >&2; exit 1; }
+command -v uv >/dev/null || { echo "release: needs uv (brew install uv) for the disk image" >&2; exit 1; }
 security find-identity -v -p codesigning | grep -q '"EdgePad Dev"' \
   || { echo "release: no \"EdgePad Dev\" identity (scripts/make-signing-identity.sh)" >&2; exit 1; }
 
@@ -30,12 +31,32 @@ zip="build/EdgePad-$version.zip"
 rm -f "$zip"
 ditto -c -k --keepParent build/EdgePad.app "$zip"
 sha="$(shasum -a 256 "$zip" | cut -d' ' -f1)"
+# A drag-to-Applications disk image as well (the updater and brew use the zip). Needs uv.
+dmg="build/EdgePad-$version.dmg"
+rm -f "$dmg"
+uv run --quiet --with dmgbuild dmgbuild -s scripts/dmg-settings.py -D app=build/EdgePad.app "EdgePad" "$dmg"
+codesign --force --sign "EdgePad Dev" "$dmg"
 
 /usr/bin/sed -i '' -e "s/^  version \".*\"/  version \"$version\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/edgepad.rb
 git add VERSION Casks/edgepad.rb
 git commit -q -m "Release v$version"
 git tag "v$version"
 git push -q origin main "v$version"
-gh release create "v$version" "$zip" --repo sbaillar/edgePad --title "EdgePad $version" \
-  --notes "${notes:-EdgePad $version}"
+body="${notes:-EdgePad $version}
+
+## Install
+
+**Homebrew**
+\`\`\`
+brew tap sbaillar/edgepad https://github.com/sbaillar/edgePad
+brew trust sbaillar/edgepad
+brew install --cask edgepad
+\`\`\`
+
+**Download:** \`EdgePad-$version.dmg\` (drag EdgePad to Applications) or \`EdgePad-$version.zip\`.
+
+EdgePad isn't notarized: on first launch choose System Settings → Privacy & Security → **Open Anyway**, then allow it under **Accessibility**. After that it updates itself.
+
+SHA-256 (zip): \`$sha\`"
+gh release create "v$version" "$zip" "$dmg" --repo sbaillar/edgePad --title "EdgePad $version" --notes "$body"
 echo "Released v$version ($sha)"
