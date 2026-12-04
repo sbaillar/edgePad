@@ -29,7 +29,7 @@ sig="$(codesign -dvv build/EdgePad.app 2>&1)"
 grep -qx 'Authority=EdgePad Dev' <<<"$sig" || { echo "release: build isn't signed by EdgePad Dev" >&2; exit 1; }
 zip="build/EdgePad-$version.zip"
 rm -f "$zip"
-ditto -c -k --keepParent build/EdgePad.app "$zip"
+ditto -c -k --norsrc --keepParent build/EdgePad.app "$zip"
 sha="$(shasum -a 256 "$zip" | cut -d' ' -f1)"
 # A drag-to-Applications disk image as well (the updater and brew use the zip). Needs uv.
 dmg="build/EdgePad-$version.dmg"

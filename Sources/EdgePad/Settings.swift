@@ -2,10 +2,24 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-final class SettingsModel: ObservableObject {
-    @Published var config: Config { didSet { if config != oldValue { onChange?(config) } } }
+final class LiveTouch: ObservableObject {
     @Published var touch: CGPoint?
     @Published var aspect: Double = 1.6
+}
+
+private struct LiveDiagram: View {
+    let config: Config
+    @ObservedObject var live: LiveTouch
+    var body: some View { TrackpadDiagram(config: config, touch: live.touch, aspect: live.aspect) }
+}
+
+final class SettingsModel: ObservableObject {
+    @Published var config: Config { didSet { if config != oldValue { onChange?(config) } } }
+    /// The live finger for the Zones diagram: its own object, so 30 updates a second redraw
+    /// only the diagram, not every tab.
+    let live = LiveTouch()
+    /// The App feeds `live` only while this is true (Zones tab on screen).
+    var onLiveActive: ((Bool) -> Void)?
     @Published var devices: [Audio.Device] = []
     @Published var inputs: [Audio.Device] = []
     @Published var shortcuts: [String] = []
@@ -21,13 +35,7 @@ final class SettingsModel: ObservableObject {
         accessibility = AXIsProcessTrusted()
         openAtLogin = SMAppService.mainApp.status == .enabled
         DispatchQueue.global().async {
-            let p = Process(), pipe = Pipe()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-            p.arguments = ["list"]
-            p.standardOutput = pipe
-            try? p.run()
-            let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            let names = out.split(separator: "\n").map(String.init).filter { !$0.isEmpty }.sorted()
+            let names = ((try? AppleHomePlugin.shortcutNames()) ?? []).sorted()
             DispatchQueue.main.async { self.shortcuts = names }
         }
     }
@@ -48,6 +56,7 @@ struct SettingsView: View {
             ZonesTab(model: model).tabItem { Label("Zones", systemImage: "rectangle.dashed") }.tag("zones")
             EdgesTab(model: model).tabItem { Label("Edges", systemImage: "arrow.up.and.down") }.tag("edges")
             StripTab(model: model).tabItem { Label("Strip & Corners", systemImage: "hand.tap") }.tag("strip")
+            PluginsTab().tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
             GeneralTab(model: model).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
         }
         .padding(12)
@@ -62,8 +71,10 @@ private struct ZonesTab: View {
     @ObservedObject var model: SettingsModel
     var body: some View {
         VStack(spacing: 10) {
-            TrackpadDiagram(config: model.config, touch: model.touch, aspect: model.aspect)
+            LiveDiagram(config: model.config, live: model.live)
                 .frame(height: 250)
+                .onAppear { model.onLiveActive?(true) }
+                .onDisappear { model.onLiveActive?(false) }
             Text("Touch your trackpad to see which zone a finger lands in.")
                 .font(.caption).foregroundStyle(.secondary)
             Form {
@@ -291,6 +302,14 @@ private struct StripTab: View {
                 ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
                 ActionEditor(title: "Tap", action: $model.config.tap, model: model)
             }
+            Section("Taps with several fingers — anywhere on the trackpad") {
+                ActionEditor(title: "Three-finger tap", action: $model.config.threeFingerTap, model: model)
+                ActionEditor(title: "Three-finger double-tap", action: $model.config.threeFingerDoubleTap, model: model)
+                ActionEditor(title: "Four-finger tap", action: $model.config.fourFingerTap, model: model)
+                ActionEditor(title: "Four-finger double-tap", action: $model.config.fourFingerDoubleTap, model: model)
+                Text("Two-finger taps are macOS's right-click, so they're left alone. If Trackpad settings use a three-finger tap for Look Up, both will happen.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Top left corner") {
                 ActionEditor(title: "Tap", action: $model.config.topLeftTap, model: model)
                 ActionEditor(title: "Double-tap", action: $model.config.topLeft, model: model)
@@ -334,16 +353,24 @@ private struct ActionEditor: View {
         case .shell:
             TextField("Command", text: $action.value.orEmpty, prompt: Text("open -a Terminal"))
                 .font(.system(.body, design: .monospaced))
-        case .meeting:
-            Picker("App", selection: Binding(get: { action.with ?? "auto" }, set: { action.with = $0 })) {
-                Text("Whichever is in front or running").tag("auto")
-                ForEach(Meetings.apps) { Text($0.name).tag($0.id) }
+        case .plugin:
+            Picker("Action", selection: Binding(
+                get: { action.value ?? "" },
+                set: { if $0 != action.value { action.value = $0.isEmpty ? nil : $0; action.params = nil } })) {
+                if Plugins.resolve(action.value) == nil { Text(action.value == nil ? "Choose…" : "\(action.value!) (missing)").tag(action.value ?? "") }
+                ForEach(Plugins.all, id: \.id) { p in
+                    Section(p.name) {
+                        ForEach(p.actions) { a in Text(a.name).tag("\(p.id)/\(a.id)") }
+                    }
+                }
             }
-            Picker("Does", selection: Binding(get: { action.value ?? "" }, set: { action.value = $0 })) {
-                if action.value == nil { Text("Choose…").tag("") }
-                ForEach(Meetings.Command.allCases) { Text($0.label).tag($0.rawValue) }
+            if let (plugin, a) = Plugins.resolve(action.value) {
+                ForEach(a.options) { option in
+                    PluginOptionEditor(plugin: plugin, option: option, value: Binding(
+                        get: { action.params?[option.id] ?? "" },
+                        set: { v in var p = action.params ?? [:]; p[option.id] = v.isEmpty ? nil : v; action.params = p.isEmpty ? nil : p }))
+                }
             }
-            if !meetingKeys.isEmpty { Text(meetingKeys).font(.caption).foregroundStyle(.secondary) }
         case .mute:
             HStack {
                 Picker("Microphone", selection: Binding(
@@ -363,13 +390,6 @@ private struct ActionEditor: View {
         default:
             EmptyView()
         }
-    }
-
-    /// Which shortcut each app gets for the chosen command.
-    private var meetingKeys: String {
-        guard let c = action.value.flatMap(Meetings.Command.init(rawValue:)) else { return "" }
-        let apps = Meetings.apps.filter { action.with == nil || action.with == "auto" || $0.id == action.with }
-        return apps.map { "\($0.name): \($0.keys[c] ?? "not available")" }.joined(separator: " · ")
     }
 
     private func appName(_ v: String?) -> String {
@@ -409,7 +429,7 @@ private struct KeyRecorder: View {
     var body: some View {
         LabeledContent(title) {
             HStack {
-                Button(monitor != nil ? "Press keys…" : (value.isEmpty ? "Record Shortcut" : pretty(value))) {
+                Button(monitor != nil ? "Press keys…" : (value.isEmpty ? "Record Shortcut" : Keys.pretty(value))) {
                     monitor == nil ? start() : stop()
                 }
                 .frame(minWidth: 140)
@@ -434,12 +454,97 @@ private struct KeyRecorder: View {
         if let m = monitor { NSEvent.removeMonitor(m) }
         monitor = nil
     }
+}
 
-    private func pretty(_ s: String) -> String {
-        let sym = ["cmd": "⌘", "ctrl": "⌃", "option": "⌥", "shift": "⇧", "fn": "fn ",
-                   "return": "↩", "escape": "⎋", "space": "Space", "tab": "⇥", "delete": "⌫",
-                   "left": "←", "right": "→", "up": "↑", "down": "↓"]
-        return s.split(separator: "+").map { sym[String($0)] ?? $0.uppercased() }.joined()
+// MARK: Plugins
+
+/// One option of a plugin action: free text, or a list loaded from the plugin.
+private struct PluginOptionEditor: View {
+    let plugin: EdgePlugin
+    let option: PluginOption
+    @Binding var value: String
+    @State private var choices: [PluginChoice] = []
+    @State private var error: String?
+
+    var body: some View {
+        switch option.kind {
+        case .text(let placeholder):
+            TextField(option.label, text: $value, prompt: Text(placeholder))
+        case .choice:
+            HStack {
+                Picker(option.label, selection: $value) {
+                    if value.isEmpty { Text("Choose…").tag("") }
+                    if !value.isEmpty && !choices.contains(where: { $0.id == value }) { Text(value).tag(value) }
+                    ForEach(choices) { Text($0.label).tag($0.id) }
+                }
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.help("Reload")
+            }
+            .task(id: plugin.id + option.id) { await load() }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    private func load() async {
+        do { choices = try await plugin.choices(for: option.id); error = nil }
+        catch { self.error = "\(error)" }
+    }
+}
+
+private struct PluginsTab: View {
+    @State private var url = HomeAssistantPlugin.shared.url
+    @State private var token = HomeAssistantPlugin.shared.token
+    @State private var status: String?
+    @State private var scripts = Plugins.scripts()
+
+    var body: some View {
+        Form {
+            Section("Home Assistant") {
+                TextField("Address", text: $url, prompt: Text("http://homeassistant.local:8123"))
+                SecureField("Access token", text: $token, prompt: Text("Long-lived access token"))
+                HStack {
+                    Button("Save and Test") { Task { await test() } }
+                    if let status { Text(status).font(.caption).foregroundStyle(status.hasPrefix("Connected") ? .green : .red) }
+                }
+                Text("Make a token in Home Assistant under your profile → Security → Long-lived access tokens. The token is kept in your keychain.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if url.lowercased().hasPrefix("http://") {
+                    Text("This address isn't encrypted: the token travels in the clear on your network. Use https if Home Assistant has it.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+            Section("Apple Home") {
+                Text("Apple doesn't let Mac menu-bar apps control HomeKit directly. Make a Shortcut with a Home action (for example \"Office Light Off\"), then pick it under Plugin → Apple Home → Run Home Shortcut.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Built in") {
+                Text("System (lock, display off, sleep, screen saver, dark mode) · Microsoft Teams · Zoom · Slack. Choose them under Plugin in Strip & Corners.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Script plugins") {
+                if scripts.isEmpty {
+                    Text("None yet. A plugin is a JSON file in the Plugins folder; see the README.").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(scripts, id: \.id) { p in
+                    LabeledContent(p.name, value: "\(p.actions.count) action\(p.actions.count == 1 ? "" : "s")")
+                }
+                HStack {
+                    Button("Open Plugins Folder") {
+                        try? FileManager.default.createDirectory(at: Plugins.folder, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(Plugins.folder)
+                    }
+                    Button("Reload") { scripts = Plugins.scripts(reload: true) }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func test() async {
+        HomeAssistantPlugin.shared.url = url
+        HomeAssistantPlugin.shared.token = token
+        status = "Testing…"
+        do { status = try await HomeAssistantPlugin.shared.test() }
+        catch { status = "\(error)" }
     }
 }
 

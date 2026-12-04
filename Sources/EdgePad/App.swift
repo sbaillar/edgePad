@@ -11,16 +11,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func applicationDidFinishLaunching(_ note: Notification) {
         engine.config = model.config
-        model.onChange = { [engine] cfg in
+        model.onChange = { [engine, weak self] cfg in
             engine.config = cfg
-            cfg.save()
+            self?.scheduleSave(cfg)
         }
+        model.onLiveActive = { [weak self] on in self?.liveWanted = on; self?.setLive(on) }
         EventTap.engine = engine
         Updater.shared.automatic = { [model] in model.config.autoUpdate }
         Updater.shared.start()
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "hand.point.up.left", accessibilityDescription: "EdgePad")
+        status.button?.image = NSImage(systemSymbolName: "rectangle.and.hand.point.up.left", accessibilityDescription: "EdgePad")
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
@@ -47,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         // Trackpads stop sending frames across sleep.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.touch?.restart() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.engine.resetTouches(); self?.touch?.restart() }
         }
         if !FileManager.default.fileExists(atPath: Config.url.path) { openSettings() }   // first launch
     }
@@ -57,11 +58,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.accessibility = true
     }
 
+    /// Wait for Accessibility to be granted: macOS posts a notice when the list changes (the
+    /// check runs a moment later, once the change has landed); a slow timer is the fallback.
     private func pollForAccess() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            if AXIsProcessTrusted() { self?.startTap() } else { self?.pollForAccess() }
+        guard axObserver == nil else { return }
+        let check: () -> Void = { [weak self] in
+            guard let self, self.axObserver != nil, AXIsProcessTrusted() else { return }
+            DistributedNotificationCenter.default().removeObserver(self.axObserver!)
+            self.axObserver = nil
+            self.axTimer?.invalidate(); self.axTimer = nil
+            self.startTap()
         }
+        axObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.accessibility.api"), object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: check)
+        }
+        axTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in check() }
+        axTimer?.tolerance = 5
     }
+    private var axObserver: NSObjectProtocol?
+    private var axTimer: Timer?
 
     // MARK: menu
 
@@ -90,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func checkUpdates() { Updater.shared.check(manual: true) }
 
     @objc private func toggleEnabled() { model.config.enabled.toggle() }
-    @objc private func rescan() { touch?.restart() }
+    @objc private func rescan() { engine.resetTouches(); touch?.restart() }
     @objc private func openAccessibility() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
@@ -99,6 +115,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openSettings()
         return false
+    }
+
+    /// Settings take effect at once; the file is written once they stop changing (a slider
+    /// drag would otherwise write it dozens of times).
+    private var pendingSave: DispatchWorkItem?
+    private func scheduleSave(_ cfg: Config) {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { cfg.save() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let work = pendingSave, !work.isCancelled { work.perform() }
     }
 
     @objc private func openSettings() {
@@ -111,17 +141,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.center()
             settingsWindow = w
         }
-        // Feed the live finger position to the diagram while the window is open.
-        engine.onLiveTouch = { [weak model] point, aspect in
-            model?.touch = point
-            model?.aspect = aspect
-        }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    /// The live finger position for the Zones diagram, only while it's on screen.
+    private var liveWanted = false
+    private func setLive(_ on: Bool) {
+        let feed = on && settingsWindow?.isMiniaturized == false
+        engine.onLiveTouch = feed ? { [weak model] point, aspect in
+            model?.live.touch = point
+            model?.live.aspect = aspect
+        } : nil
+        if !feed { model.live.touch = nil }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) { setLive(false) }
+    func windowDidDeminiaturize(_ notification: Notification) { setLive(liveWanted) }
+
     func windowWillClose(_ notification: Notification) {
-        engine.onLiveTouch = nil
-        model.touch = nil
+        liveWanted = false
+        setLive(false)
+        DispatchQueue.main.async { self.settingsWindow = nil }   // free the window and its views
     }
 }

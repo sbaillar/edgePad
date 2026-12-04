@@ -23,7 +23,18 @@ enum Audio {
         }
     }
 
-    static func device(uid: String) -> AudioDeviceID? { outputDevices().first { $0.uid == uid }?.id }
+    /// The device with this UID, if it's connected (one HAL lookup, no enumeration).
+    static func device(uid: String) -> AudioDeviceID? {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var cfUID = uid as CFString, id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafeMutablePointer(to: &cfUID) { q in
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr,
+                                       UInt32(MemoryLayout<CFString>.size), q, &size, &id)
+        }
+        return status == noErr && id != kAudioObjectUnknown ? id : nil
+    }
 
     /// The output selected in Sound settings.
     static func defaultOutput() -> Device? { defaultDevice(input: false) }
@@ -36,7 +47,8 @@ enum Audio {
                                               mElement: kAudioObjectPropertyElementMain)
         var id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id) == noErr else { return nil }
-        return devices(input: input).first { $0.id == id }
+        guard let uid = string(id, kAudioDevicePropertyDeviceUID), let name = string(id, kAudioObjectPropertyName) else { return nil }
+        return Device(id: id, uid: uid, name: name)                 // just this device, no enumeration
     }
 
     /// 0...1, or nil if the device has no software volume.

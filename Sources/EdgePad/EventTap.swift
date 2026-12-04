@@ -15,8 +15,9 @@ final class EventTap {
         self.port = port
         let src = CFMachPortCreateRunLoopSource(nil, port, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        CGEvent.tapEnable(tap: port, enable: false)       // the engine turns it on during gestures
         EventTap.current = port
+        EventTap.engine?.setTapEnabled = { on in CGEvent.tapEnable(tap: port, enable: on) }
         return true
     }
 
@@ -26,7 +27,7 @@ final class EventTap {
 private func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                          userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        if let p = EventTap.current { CGEvent.tapEnable(tap: p, enable: true) }
+        if let p = EventTap.current, EventTap.engine?.tapWanted == true { CGEvent.tapEnable(tap: p, enable: true) }
         return Unmanaged.passUnretained(event)
     }
     if EventTap.engine?.shouldSwallow(type) == true { return nil }

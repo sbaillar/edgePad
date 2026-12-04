@@ -51,6 +51,7 @@ final class Multitouch {
     private let stop: Stop
     private let dims: Dims?
     private var devices: [MTDeviceRef] = []
+    private var list: CFArray?
 
     /// Called on MultitouchSupport's own thread, once per frame per device.
     static var onFrame: ((TouchFrame) -> Void)?
@@ -76,6 +77,7 @@ final class Multitouch {
     func restart() {
         stopAll()
         guard let list = createList()?.takeRetainedValue() else { return }
+        self.list = list                    // keeps the device refs alive while they're in use
         for i in 0..<CFArrayGetCount(list) {
             guard let raw = CFArrayGetValueAtIndex(list, i) else { continue }
             let dev = UnsafeMutableRawPointer(mutating: raw)
@@ -94,6 +96,7 @@ final class Multitouch {
     func stopAll() {
         for dev in devices { unregister(dev, contactCallback); _ = stop(dev) }
         devices.removeAll()
+        list = nil
     }
 
     var deviceCount: Int { devices.count }

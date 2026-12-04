@@ -1,5 +1,7 @@
 # EdgePad
 
+<img src="docs/icon.png" width="96" align="right" alt="EdgePad icon">
+
 A menu-bar app that turns the trackpad edges into controls (a personal take on TrackEdge):
 
 | Where | Gesture | Does |
@@ -7,7 +9,12 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 | Right edge | slide up/down | volume (1/2/5/10% steps + on-screen indicator) |
 | Left edge | slide up/down | display brightness (built-in screens only) |
 | Bottom strip | swipe left/right · tap | previous/next track · play/pause |
-| Top corners | tap · double-tap | your actions (each corner has both): mic mute, Teams/Zoom/Slack call controls, open/hide app, URL, key combo, Shortcut |
+| Top corners | tap · double-tap | your actions (each corner has both) |
+| Anywhere | 3- or 4-finger tap · double-tap | your actions |
+
+Actions: mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
+shell command, or a **plugin**: System (lock screen, display off, sleep…), Home Assistant,
+Apple Home, Microsoft Teams, Zoom, Slack, or your own.
 
 - A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
   sideways move on a side edge, or a physical click give the touch back to macOS.
@@ -69,15 +76,27 @@ Menu bar icon → **Settings…** (⌘,):
   Shift+Option), display brightness, keyboard backlight, or
   a custom control whose up/down steps run keyboard shortcuts, Shortcuts, or shell
   commands (`$EDGEPAD_DIRECTION` = up/down, `$EDGEPAD_FINE` = 1 with Shift+Option).
-- **Strip & Corners** — any action for bottom swipe left/right and tap, and a top-corner
-  tap and double-tap (with both set, a tap waits 0.4 s to rule out a double-tap): media keys, mute a microphone (the current input or a chosen one), meeting-app
-  controls, open/hide app, link, recorded shortcut, Shortcut, shell.
+- **Strip & Corners** — actions for the bottom strip (swipe left/right, tap), three- and
+  four-finger taps and double-taps anywhere, and each top corner's tap and double-tap. With
+  both a tap and a double-tap set, the tap waits 0.4 s to rule out a double-tap. (Two-finger
+  taps are macOS's right-click, so EdgePad leaves them alone.)
+- **Plugins** — Home Assistant connection, script plugins folder.
+- **General** — on/off, haptics, open at login, automatic updates, Accessibility status.
 
-### Meeting apps
+## Plugins
 
-The **Meeting App** action sends the app's own shortcut (the app is brought forward for a
-moment, then your previous app comes back). "Whichever is in front or running" picks the
-frontmost meeting app, else the first one running that has the command.
+Choose **Plugin** as an action, then the plugin and what it should do.
+
+| Plugin | Actions |
+|---|---|
+| System | Lock Screen · Turn Off Display · Lock and Turn Off Display · Sleep · Start Screen Saver · Toggle Dark Mode |
+| Home Assistant | Toggle / Turn On / Turn Off a device (picked from your lights, switches, fans, covers…) · Activate Scene · Run Script · Call Service (any `domain.service` with optional JSON data) |
+| Apple Home | Run a Shortcut that contains a Home action · Open Home |
+| Microsoft Teams · Zoom · Slack | that app's call shortcuts (table below) |
+| Script plugins | whatever you define |
+
+**Teams, Zoom, Slack** send the app's own shortcut: the app comes forward for a moment, then
+your previous app is put back.
 
 | Command | Microsoft Teams | Zoom | Slack huddle |
 |---|---|---|---|
@@ -90,12 +109,52 @@ frontmost meeting app, else the first one running that has the command.
 | Raise / lower hand | ⌘⇧K | ⌥Y | — |
 | Share screen | — | ⌘⇧S | — |
 
-These are the vendors' default shortcuts; if you changed Zoom's in its settings, use a
-Keyboard Shortcut action instead.
-- **General** — on/off, haptics, open at login, Accessibility status.
+These are the vendors' defaults; if you changed Zoom's, use a Keyboard Shortcut action.
 
-Settings are stored in `~/Library/Application Support/EdgePad/config.json`.
-`EdgePad --devices` lists audio outputs; `EdgePad --probe` shows live touches.
+**Home Assistant**: Settings → Plugins → enter the address and a long-lived access token
+(Home Assistant → your profile → Security). The token is stored in your login keychain; the
+toggle shows the device's new state, e.g. "Office Light: off". Use https where you can:
+over http the token crosses your network unencrypted.
+
+**Apple Home**: Apple doesn't let Mac menu-bar apps use HomeKit directly. Make a Shortcut with
+a Home action (e.g. "Office Light Off"), then choose it under Apple Home → Run Home Shortcut.
+
+**Script plugins** are JSON files in `~/Library/Application Support/EdgePad/Plugins/`
+(Settings → Plugins → Open Plugins Folder):
+
+```json
+{ "id": "sonos", "name": "Sonos", "symbol": "hifispeaker.fill",
+  "actions": [
+    { "id": "pause", "name": "Pause", "run": "curl -s http://sonos.local:5005/pause" },
+    { "id": "say", "name": "Say", "run": "say \"$EDGEPAD_TEXT\"",
+      "options": [ { "id": "text", "label": "Text", "placeholder": "Hello" } ] }
+  ] }
+```
+
+`run` goes to zsh; each option arrives as `$EDGEPAD_<ID>`. `symbol` is an SF Symbol name.
+
+## Security
+
+- **Commands can't borrow EdgePad's permissions.** Shell actions, Shortcuts and script
+  plugins are started so that macOS does not count them as EdgePad: they don't get its
+  Accessibility access and must ask for their own. They also get none of its open files.
+- **System tools run with a clean environment** (the updater, `pmset`, `shortcuts list`), so a
+  planted `SHELLOPTS`, `BASH_FUNC_*` or similar can't ride along.
+- **Settings are yours alone**: the folder is 0700 and the config 0600, enforced at every
+  launch. Script plugins are ignored unless the file is owned by you, isn't a link, and isn't
+  writable by anyone else.
+- **Updates**: the zip is inspected before unpacking (only plain files under `EdgePad.app/`),
+  then the app must be signed by the same certificate as the running copy and be exactly the
+  released version, newer than yours (no downgrades). After EdgePad quits, the copy is checked
+  again *where it will run*, then swapped in with two renames; anything failing leaves the old
+  copy in place. The update check sends nothing about you.
+- **Home Assistant**: address and token are one keychain item, so the address can't be
+  pointed elsewhere to collect the token; requests never follow redirects; http addresses get
+  a warning.
+- **Clicks**: the event tap that drops stray clicks is switched on only while a gesture is
+  under way, so normally your clicks never pass through EdgePad. It never sees the keyboard.
+- Hardened runtime; the only entitlement is Apple Events, for Toggle Dark Mode (macOS asks
+  first).
 
 ## How it works
 

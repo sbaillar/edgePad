@@ -50,21 +50,54 @@ enum Controls {
 
 enum Run {
     static func shortcut(_ name: String) {
-        launch("/usr/bin/shortcuts", ["run", name])
+        launch("/usr/bin/shortcuts", ["run", "--", name])
     }
 
     static func shell(_ command: String, env: [String: String] = [:]) {
         launch("/bin/zsh", ["-c", command], env: env)
     }
 
+    /// Starts a program that is *not* covered by EdgePad's privacy permissions. Without the
+    /// disclaim, macOS treats a child as EdgePad itself, so a command planted in the config or
+    /// a plugin could borrow EdgePad's Accessibility access. With it, the child has to earn
+    /// its own permissions like any other program. If the system call is missing, nothing runs.
     private static func launch(_ path: String, _ args: [String], env: [String: String] = [:]) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        p.environment = ProcessInfo.processInfo.environment.merging(env) { $1 }
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { NSLog("EdgePad: %@ failed: %@", path, "\(error)") }
+        typealias Disclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else {
+            NSLog("EdgePad: can't start %@ without isolating it; not running it", path)
+            return
+        }
+        var attr: posix_spawnattr_t?
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        guard unsafeBitCast(sym, to: Disclaim.self)(&attr, 1) == 0 else { return }
+        // CLOEXEC_DEFAULT: the child gets only stdin/out/err below, none of EdgePad's open files.
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        var none = sigset_t(), all = sigset_t()
+        sigemptyset(&none); sigfillset(&all)
+        posix_spawnattr_setsigmask(&attr, &none)
+        posix_spawnattr_setsigdefault(&attr, &all)
+
+        var files: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&files)
+        defer { posix_spawn_file_actions_destroy(&files) }
+        posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0)
+
+        let environment = ProcessInfo.processInfo.environment.merging(env) { $1 }.map { "\($0)=\($1)" }
+        let argv = ([path] + args).map { strdup($0) } + [nil]
+        let envp = environment.map { strdup($0) } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, path, &files, &attr, argv, envp)
+        guard rc == 0 else { NSLog("EdgePad: %@ failed: %s", path, strerror(rc)); return }
+        // Reap it when it exits, without parking a thread on waitpid meanwhile.
+        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global(qos: .utility))
+        exit.setEventHandler { var status: Int32 = 0; waitpid(pid, &status, 0); exit.cancel() }
+        exit.resume()
+        var status: Int32 = 0
+        if waitpid(pid, &status, WNOHANG) == pid { exit.cancel() }     // already gone before the source was armed
     }
 }
 

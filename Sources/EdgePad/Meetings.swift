@@ -1,6 +1,6 @@
 import AppKit
 
-/// Call controls for meeting apps: sends the app's own keyboard shortcut. The shortcuts only
+/// Call controls for meeting apps (one plugin each): sends the app's own keyboard shortcut. The shortcuts only
 /// work while the app is frontmost, so the app is brought forward for a moment and the
 /// previous app is put back.
 enum Meetings {
@@ -33,7 +33,7 @@ enum Meetings {
     }
 
     struct App: Identifiable {
-        let id: String              // stored in Action.with
+        let id: String
         let name: String
         let bundleIDs: [String]
         let keys: [Command: String]
@@ -57,21 +57,14 @@ enum Meetings {
         ]),
     ]
 
-    /// "auto" (or nil): the frontmost meeting app, else the first one running that has the command.
-    static func run(_ command: Command, app appID: String?) {
-        guard let (app, target) = resolve(command, appID) else {
-            HUD.shared.show(title: command.label, symbol: command.symbol, level: nil, detail: "No meeting app running")
-            return
+    static func run(_ command: Command, in app: App) throws {
+        guard let target = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier.map(app.bundleIDs.contains) ?? false }) else {
+            throw PluginError("\(app.name) isn't running")
         }
-        guard let keys = app.keys[command] else {
-            HUD.shared.show(title: app.name, symbol: command.symbol, level: nil, detail: "Not available in \(app.name)")
-            return
-        }
-        let ws = NSWorkspace.shared
-        let previous = ws.frontmostApplication
+        guard let keys = app.keys[command] else { throw PluginError("Not available in \(app.name)") }
+        let previous = NSWorkspace.shared.frontmostApplication
         let send = {
             Keys.combo(keys)
-            HUD.shared.show(title: app.name, symbol: command.symbol, level: nil, detail: command.label)
             if let previous, previous != target {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { previous.activate() }
             }
@@ -83,21 +76,24 @@ enum Meetings {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: send)
         }
     }
+}
 
-    private static func resolve(_ command: Command, _ appID: String?) -> (App, NSRunningApplication)? {
-        func running(_ app: App) -> NSRunningApplication? {
-            NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier.map(app.bundleIDs.contains) ?? false }
+/// Teams, Zoom or Slack as a plugin: one action per shortcut the app has.
+final class MeetingPlugin: EdgePlugin {
+    let app: Meetings.App
+    init(_ app: Meetings.App) { self.app = app }
+    var id: String { app.id }
+    var name: String { app.name }
+    var symbol: String { "video.fill" }
+    var actions: [PluginAction] {
+        Meetings.Command.allCases.compactMap { c in
+            app.keys[c].map { PluginAction(id: c.rawValue, name: "\(c.label)  (\(Keys.pretty($0)))", symbol: c.symbol) }
         }
-        if let appID, appID != "auto" {
-            guard let app = apps.first(where: { $0.id == appID }), let r = running(app) else { return nil }
-            return (app, r)
-        }
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if let app = apps.first(where: { front.map($0.bundleIDs.contains) ?? false }), app.keys[command] != nil,
-           let r = running(app) { return (app, r) }
-        for app in apps where app.keys[command] != nil {
-            if let r = running(app) { return (app, r) }
-        }
-        return nil
+    }
+
+    @MainActor func run(_ action: String, _ params: [String: String]) async throws -> String? {
+        guard let c = Meetings.Command(rawValue: action) else { throw PluginError("Unknown action") }
+        try Meetings.run(c, in: app)
+        return c.label
     }
 }

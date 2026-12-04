@@ -6,8 +6,8 @@ enum Actions {
         case .none: return
         case .mute:
             toggleMicMute(uid: action.value, name: action.deviceName)
-        case .meeting:
-            if let c = action.value.flatMap(Meetings.Command.init(rawValue:)) { Meetings.run(c, app: action.with) }
+        case .plugin:
+            Plugins.run(action)
         case .playPause: Keys.press(.play)
         case .next: Keys.press(.next)
         case .previous: Keys.press(.previous)

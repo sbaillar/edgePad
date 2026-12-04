@@ -24,6 +24,14 @@ enum Keys {
     }
 
     /// Press a combination like "cmd+shift+4" or "ctrl+cmd+q". Returns false if unparseable.
+    /// "cmd+shift+m" → "⌘⇧M"
+    static func pretty(_ s: String) -> String {
+        let sym = ["cmd": "⌘", "ctrl": "⌃", "option": "⌥", "shift": "⇧", "fn": "fn ",
+                   "return": "↩", "escape": "⎋", "space": "Space", "tab": "⇥", "delete": "⌫",
+                   "left": "←", "right": "→", "up": "↑", "down": "↓"]
+        return s.split(separator: "+").map { sym[String($0)] ?? $0.uppercased() }.joined()
+    }
+
     @discardableResult
     static func combo(_ spec: String) -> Bool {
         var flags: CGEventFlags = []

@@ -3,13 +3,13 @@ import Foundation
 /// A one-shot action: bottom-strip swipes/tap and top-corner double-taps.
 struct Action: Codable, Equatable, Hashable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case none, mute, meeting, playPause, next, previous, app, url, keys, shortcut, shell
+        case none, plugin, mute, playPause, next, previous, app, url, keys, shortcut, shell
         var id: String { rawValue }
         var label: String {
             switch self {
             case .none: "Nothing"
+            case .plugin: "Plugin (System, Home, …)"
             case .mute: "Mute Microphone"
-            case .meeting: "Meeting App (Teams, Zoom, Slack)"
             case .playPause: "Play / Pause"
             case .next: "Next Track"
             case .previous: "Previous Track"
@@ -22,14 +22,39 @@ struct Action: Codable, Equatable, Hashable {
         }
     }
     var type: Kind
-    /// mute: microphone UID (empty = current input) · meeting: Meetings.Command · app: bundle id or .app path · url: URL · keys: "cmd+shift+4" · shortcut: name · shell: command
+    /// mute: microphone UID (empty = current input) · plugin: "<plugin>/<action>" · app: bundle id or .app path · url: URL · keys: "cmd+shift+4" · shortcut: name · shell: command
     var value: String?
-    /// url: bundle id of the browser/app to open it with · meeting: app id (teams/zoom/slack/auto)
+    /// url: bundle id of the browser/app to open it with
     var with: String?
     /// mute only: name of the microphone in `value`, shown when it isn't connected
     var deviceName: String?
+    /// plugin: the action's options (value is "<plugin>/<action>")
+    var params: [String: String]?
 
     static let none = Action(type: .none)
+
+    init(type: Kind, value: String? = nil, with: String? = nil) {
+        self.type = type; self.value = value; self.with = with
+    }
+
+    // An unknown kind reads as Nothing; the old "meeting" kind (app in `with`, command in
+    // `value`) becomes the matching meeting plugin's action.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let raw = try c.decodeIfPresent(String.self, forKey: .type) ?? "none"
+        value = try c.decodeIfPresent(String.self, forKey: .value)
+        with = try c.decodeIfPresent(String.self, forKey: .with)
+        deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName)
+        params = try c.decodeIfPresent([String: String].self, forKey: .params)
+        if raw == "meeting" {
+            let app = with.flatMap { $0 == "auto" ? nil : $0 } ?? "teams"
+            type = value == nil ? .none : .plugin
+            value = value.map { "\(app)/\($0)" }
+            with = nil
+        } else {
+            type = Kind(rawValue: raw) ?? .none
+        }
+    }
 }
 
 /// What sliding along a side edge controls.
@@ -55,6 +80,8 @@ struct SlideControl: Codable, Equatable {
     /// deviceVolume: CoreAudio device UID
     var deviceUID: String?
     var deviceName: String?
+    /// plugin: the action's options (value is "<plugin>/<action>")
+    var params: [String: String]?
     /// custom kinds: what one step up / down runs
     var up: String?
     var down: String?
@@ -93,6 +120,11 @@ struct Config: Codable, Equatable {
     var topRight = Action.none
     var topLeftTap = Action.none
     var topRightTap = Action.none
+    // Taps with several fingers anywhere on the pad (two-finger taps are macOS's right-click).
+    var threeFingerTap = Action.none
+    var threeFingerDoubleTap = Action.none
+    var fourFingerTap = Action.none
+    var fourFingerDoubleTap = Action.none
 
     init() {}
 
@@ -121,6 +153,10 @@ struct Config: Codable, Equatable {
         topRight = get(.topRight, d.topRight)
         topLeftTap = get(.topLeftTap, d.topLeftTap)
         topRightTap = get(.topRightTap, d.topRightTap)
+        threeFingerTap = get(.threeFingerTap, d.threeFingerTap)
+        threeFingerDoubleTap = get(.threeFingerDoubleTap, d.threeFingerDoubleTap)
+        fourFingerTap = get(.fourFingerTap, d.fourFingerTap)
+        fourFingerDoubleTap = get(.fourFingerDoubleTap, d.fourFingerDoubleTap)
     }
 
     static let zoneRange = 0.03...0.35
@@ -129,11 +165,19 @@ struct Config: Codable, Equatable {
     static let url: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("EdgePad", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return dir.appendingPathComponent("config.json")
     }()
 
+    /// Settings and plugins are yours alone: nobody else on the Mac reads or changes them.
+    static func protectFiles() {
+        let fm = FileManager.default, dir = url.deletingLastPathComponent()
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
     static func load() -> Config {
+        protectFiles()
         guard let data = try? Data(contentsOf: url),
               let c = try? JSONDecoder().decode(Config.self, from: data) else { return Config() }
         return c
@@ -143,5 +187,6 @@ struct Config: Codable, Equatable {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? enc.encode(self).write(to: Config.url, options: .atomic)
+        Config.protectFiles()
     }
 }

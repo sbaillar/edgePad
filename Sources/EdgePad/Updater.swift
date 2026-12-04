@@ -21,6 +21,7 @@ final class Updater {
         timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
             self?.check(manual: false)
         }
+        timer?.tolerance = 600              // let macOS fold it into other wake-ups
     }
 
     /// manual: the menu item; says what it found and asks before installing. Main thread.
@@ -96,32 +97,61 @@ final class Updater {
         let (file, _) = try await URLSession(configuration: .ephemeral).download(from: release.zip)
         let zip = work.appendingPathComponent("EdgePad.zip")
         try FileManager.default.moveItem(at: file, to: zip)
-        guard try await Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path]) == 0 else {
+        // Look before unpacking: only plain files and folders under EdgePad.app/, no links,
+        // no absolute paths, no "..".
+        let (lsStatus, listing) = try await Self.run("/usr/bin/zipinfo", [zip.path])
+        let (namesStatus, names) = try await Self.run("/usr/bin/zipinfo", ["-1", zip.path])
+        let entries = names.split(separator: "\n").map(String.init)
+        guard lsStatus == 0, namesStatus == 0, !entries.isEmpty,
+              !listing.split(separator: "\n").contains(where: { $0.hasPrefix("l") }),
+              entries.allSatisfy({ $0.hasPrefix("EdgePad.app/") && !$0.contains("..") && !$0.hasPrefix("/") }) else {
+            throw Failure(description: "the download isn't a plain EdgePad.app; not installing it")
+        }
+        guard try await Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path]).0 == 0 else {
             throw Failure(description: "the download couldn't be unpacked")
         }
         let new = work.appendingPathComponent("EdgePad.app")
-        guard try await Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=" + requirement, new.path]) == 0 else {
+        var st = stat()
+        guard lstat(new.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else {
+            throw Failure(description: "the download isn't a plain EdgePad.app; not installing it")
+        }
+        guard try await Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=" + requirement, new.path]).0 == 0 else {
             throw Failure(description: "the download isn't signed by EdgePad's certificate; not installing it")
+        }
+        // The bundle must be the version the release says, and newer than this one (no downgrade
+        // to an old signed build).
+        let plist = NSDictionary(contentsOf: new.appendingPathComponent("Contents/Info.plist"))
+        guard let v = plist?["CFBundleShortVersionString"] as? String, v == release.version,
+              Self.isNewer(v, than: currentVersion) else {
+            throw Failure(description: "the download's version doesn't match the release; not installing it")
         }
         NSLog("EdgePad: update: installing %@", release.version)
         HUD.shared.show(title: "EdgePad", symbol: "arrow.down.circle.fill", level: nil, detail: "Updating to \(release.version)…")
 
-        // Swap the bundles once this process has quit, then reopen. Paths are arguments, never
-        // spliced into the script; the old copy is put back if the swap fails.
+        // Once this process has quit: copy the new bundle next to the old one, check *that copy*
+        // (signature, signer, version) where it will run, so nothing can change it between the
+        // check and the swap, then swap with two renames in one folder. The old copy is put back
+        // if anything fails. Paths are arguments, never spliced into the script; tools are
+        // called by absolute path with a clean environment.
         let script = """
-            PATH=/usr/bin:/bin; pid="$1"; old="$2"; new="$3"; req="$4"
+            pid="$1"; old="$2"; new="$3"; req="$4"; version="$5"
             case "$old" in *.app) ;; *) exit 2 ;; esac
-            i=0; while kill -0 "$pid" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 3; sleep 0.1; done
-            codesign --verify --deep --strict -R="$req" "$new" || { open "$old"; exit 4; }
-            aside="$old.previous-$$"
-            mv -- "$old" "$aside" || { open "$old"; exit 5; }
-            if ditto -- "$new" "$old"; then rm -rf -- "$aside"; else rm -rf -- "$old"; mv -- "$aside" "$old"; fi
-            rm -rf -- "$(dirname "$new")"
-            open "$old"
+            i=0; while /bin/kill -0 "$pid" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 3; /bin/sleep 0.1; done
+            staged="$old.new-$$"; aside="$old.previous-$$"
+            fail() { /bin/rm -rf -- "$staged"; /usr/bin/open "$old"; exit "$1"; }
+            /usr/bin/ditto -- "$new" "$staged" || fail 4
+            [ -d "$staged" ] && [ ! -L "$staged" ] || fail 4
+            /usr/bin/codesign --verify --deep --strict -R="$req" "$staged" || fail 5
+            [ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$staged/Contents/Info.plist")" = "$version" ] || fail 5
+            /bin/mv -- "$old" "$aside" || fail 6
+            if /bin/mv -- "$staged" "$old"; then /bin/rm -rf -- "$aside"; else /bin/mv -- "$aside" "$old"; fail 6; fi
+            /bin/rm -rf -- "$(/usr/bin/dirname "$new")"
+            /usr/bin/open "$old"
             """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", script, "edgepad-update", "\(getpid())", Bundle.main.bundleURL.path, new.path, requirement]
+        p.environment = Self.cleanEnvironment
+        p.arguments = ["-c", script, "edgepad-update", "\(getpid())", Bundle.main.bundleURL.path, new.path, requirement, release.version]
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         try p.run()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { NSApp.terminate(nil) }
@@ -136,14 +166,22 @@ final class Updater {
         return s.contains("certificate") ? s : nil
     }
 
-    private static func run(_ exe: String, _ args: [String]) async throws -> Int32 {
+    /// For the system tools the updater runs: nothing inherited from EdgePad's environment
+    /// (a planted SHELLOPTS/PS4/BASH_FUNC_* or DYLD_* can't ride along).
+    static let cleanEnvironment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
+
+    /// Exit status and standard output.
+    private static func run(_ exe: String, _ args: [String]) async throws -> (Int32, String) {
         try await Task.detached {
-            let p = Process()
+            let p = Process(), out = Pipe()
             p.executableURL = URL(fileURLWithPath: exe)
             p.arguments = args
-            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-            try p.run(); p.waitUntilExit()
-            return p.terminationStatus
+            p.environment = cleanEnvironment
+            p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            try p.run()
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return (p.terminationStatus, String(decoding: data, as: UTF8.self))
         }.value
     }
 

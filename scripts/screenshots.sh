@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 app=/Applications/EdgePad.app
 winid="$(mktemp -d)/winid"
 swiftc -O scripts/winid.swift -o "$winid"
-for tab in zones edges strip general; do
+for tab in zones edges strip plugins general; do
   osascript -e 'quit app "EdgePad"' 2>/dev/null || true
   while pgrep -x EdgePad >/dev/null; do sleep 0.2; done; sleep 1
   defaults write casa.baillargeon.edgepad settingsTab "$tab"

@@ -2,7 +2,7 @@ import AppKit
 
 /// Turns trackpad frames into edge gestures. A gesture only starts when a single finger
 /// lands inside an edge strip; a second finger, a sideways move on a side edge, or a
-/// physical click hands the touch back to macOS untouched.
+/// physical click (before the slide has started) hands the touch back to macOS untouched.
 final class GestureEngine {
     enum Zone: Equatable { case left, right, bottom, corner(String) }
 
@@ -16,7 +16,7 @@ final class GestureEngine {
         var maxMove: Double = 0
         var committed = false          // slide/swipe running: pointer frozen, clicks swallowed
         var fired = false              // media swipe already skipped a track
-        var clicked = false            // a click arrived during the touch: never a tap
+        var lastTime: Double           // time of the last frame from its pad
     }
 
     private let lock = NSLock()
@@ -25,9 +25,23 @@ final class GestureEngine {
     private var savedCursor: CGPoint?
     private var previousIDs: [UInt: Set<Int32>] = [:]
     private var lastTap: (corner: String, time: Double)?
-    private var tapToken = 0                // invalidates a pending single tap
+    private var tapToken = 0                // invalidates a pending corner single tap
+    private var multiToken = 0              // same, for multi-finger taps
+    /// A touch with several fingers, from the first finger down to the last one up.
+    private struct Multi { var device: UInt; var start: Double; var last: Double; var fingers = 0; var origin: [Int32: (Double, Double)] = [:]; var maxMove = 0.0 }
+    private var multi: Multi?
+    private var lastMultiTap: (fingers: Int, time: Double)?
     private var swallowUntil: CFAbsoluteTime = 0
     private var swallowingUp = false
+    /// A frame older than this from a pad that was mid-gesture means it went away (sleep,
+    /// disconnect) without a lift; the gesture is dropped.
+    private let staleAfter = 0.5
+
+    /// Turns the click-filtering event tap on and off: it only needs to see clicks while a
+    /// gesture is under way or a tap-to-click is due to be dropped, so the rest of the time
+    /// clicks go straight through without visiting EdgePad.
+    var setTapEnabled: ((Bool) -> Void)?
+    private var tapOn = false
 
     // Tunables, in millimetres and seconds.
     private let commitMM = 2.0, abandonMM = 3.0, stepMM = 4.0
@@ -43,12 +57,23 @@ final class GestureEngine {
 
     // MARK: touch frames (MultitouchSupport thread)
 
+    /// Forget every touch in progress (trackpads restarted after wake or Rescan).
+    func resetTouches() {
+        lock.lock(); defer { lock.unlock() }
+        endTrack()
+        multi = nil
+        previousIDs.removeAll()
+        lastTap = nil
+        lastMultiTap = nil
+    }
+
     func handle(_ f: TouchFrame) {
         lock.lock(); defer { lock.unlock() }
         let prev = previousIDs[f.device] ?? []
         previousIDs[f.device] = Set(f.contacts.map(\.id))
         publishLive(f)
         guard cfg.enabled else { return }
+        multiFinger(f)
 
         guard var t = track else {
             // Start only on a brand-new single contact: not one that slid in, and not the
@@ -56,11 +81,16 @@ final class GestureEngine {
             guard f.contacts.count == 1, let c = f.contacts.first, !prev.contains(c.id),
                   modifierHeld(), let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM) else { return }
             track = Track(device: f.device, id: c.id, zone: zone, startX: c.x, startY: c.y,
-                          startTime: f.time, lastX: c.x, lastY: c.y)
+                          startTime: f.time, lastX: c.x, lastY: c.y, lastTime: f.time)
             savedCursor = CGEvent(source: nil)?.location
+            updateTap()
             return
         }
-        guard t.device == f.device else { return }             // the pad touched first is in charge
+        guard t.device == f.device else {                      // the pad touched first is in charge
+            if f.time - t.lastTime > staleAfter { endTrack() }  // ...unless it went away mid-gesture
+            return
+        }
+        t.lastTime = f.time
         if f.contacts.count > 1 { endTrack(); return }           // multi-finger: leave it to macOS
         guard let c = f.contacts.first(where: { $0.id == t.id }) else { lift(t, at: f.time); return }
 
@@ -134,6 +164,7 @@ final class GestureEngine {
     }
 
     private func steps(_ t: inout Track, y: Double) {
+        guard abs(y - t.stepY) >= stepMM / 2 / cfg.sensitivity else { return }   // no step due: skip the flags read
         let flags = CGEventSource.flagsState(.combinedSessionState)
         let fine = flags.contains(.maskShift) && flags.contains(.maskAlternate)
         let size = (fine ? stepMM / 2 : stepMM) / cfg.sensitivity
@@ -146,14 +177,14 @@ final class GestureEngine {
     }
 
     private func lift(_ t: Track, at time: Double) {
-        let isTap = !t.clicked && !t.committed && time - t.startTime < tapTime && t.maxMove < tapMM
+        let isTap = !t.committed && time - t.startTime < tapTime && t.maxMove < tapMM
         switch t.zone {
         case .bottom where isTap && cfg.tap.type != .none:
             let action = cfg.tap
             main { Actions.run(action); Haptics.tick() }
             swallowUntil = CFAbsoluteTimeGetCurrent() + 0.3
         case .corner(let name) where !isTap:
-            NSLog("EdgePad: %@ touch not a tap (clicked=%d, %.2fs, moved %.1fmm)", name, t.clicked ? 1 : 0, time - t.startTime, t.maxMove)
+            NSLog("EdgePad: %@ touch not a tap (%.2fs, moved %.1fmm)", name, time - t.startTime, t.maxMove)
         case .corner(let name) where isTap:
             let double = name == "topLeft" ? cfg.topLeft : cfg.topRight
             let single = name == "topLeft" ? cfg.topLeftTap : cfg.topRightTap
@@ -188,6 +219,64 @@ final class GestureEngine {
         endTrack()
     }
 
+    // MARK: multi-finger taps
+
+    private func multiFinger(_ f: TouchFrame) {
+        if let m = multi, m.device != f.device, f.time - m.last > staleAfter { multi = nil }   // its pad went away
+        if var m = multi, m.device == f.device {
+            m.last = f.time
+            for c in f.contacts {
+                if let o = m.origin[c.id] { m.maxMove = max(m.maxMove, hypot(c.x - o.0, c.y - o.1)) }
+                else { m.origin[c.id] = (c.x, c.y) }
+            }
+            m.fingers = max(m.fingers, f.contacts.count)
+            if f.contacts.isEmpty {
+                multi = nil
+                if m.fingers >= 3, f.time - m.start < 0.35, m.maxMove < tapMM * 1.5, modifierHeld() {
+                    multiTap(fingers: min(m.fingers, 4), time: f.time)
+                }
+            } else {
+                multi = m
+            }
+        } else if multi == nil, !f.contacts.isEmpty {
+            var m = Multi(device: f.device, start: f.time, last: f.time)
+            for c in f.contacts { m.origin[c.id] = (c.x, c.y) }
+            m.fingers = f.contacts.count
+            multi = m
+        }
+    }
+
+    /// Same rules as the corners: with only a tap set it runs at once; with a double-tap set
+    /// too, the tap waits `doubleTapGap` for a second one.
+    private func multiTap(fingers: Int, time: Double) {
+        let single = fingers == 3 ? cfg.threeFingerTap : cfg.fourFingerTap
+        let double = fingers == 3 ? cfg.threeFingerDoubleTap : cfg.fourFingerDoubleTap
+        guard single.type != .none || double.type != .none else { return }
+        multiToken += 1
+        if let last = lastMultiTap, last.fingers == fingers, time - last.time < doubleTapGap, double.type != .none {
+            lastMultiTap = nil
+            NSLog("EdgePad: %d-finger double-tap -> %@", fingers, double.type.rawValue)
+            main { Haptics.tick(); Actions.run(double) }
+        } else if double.type == .none {
+            NSLog("EdgePad: %d-finger tap -> %@", fingers, single.type.rawValue)
+            main { Haptics.tick(); Actions.run(single) }
+        } else {
+            lastMultiTap = (fingers, time)
+            guard single.type != .none else { return }
+            let token = multiToken
+            DispatchQueue.global().asyncAfter(deadline: .now() + doubleTapGap) { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                let still = self.multiToken == token
+                if still { self.lastMultiTap = nil }
+                self.lock.unlock()
+                guard still else { return }
+                NSLog("EdgePad: %d-finger tap -> %@", fingers, single.type.rawValue)
+                DispatchQueue.main.async { Haptics.tick(); Actions.run(single) }
+            }
+        }
+    }
+
     private func commit(_ t: inout Track) {
         t.committed = true
         CGAssociateMouseAndMouseCursorPosition(0)                  // pointer stays put
@@ -195,12 +284,30 @@ final class GestureEngine {
 
     private func endTrack() {
         if let t = track, t.committed {
-            CGAssociateMouseAndMouseCursorPosition(1)
-            if let p = savedCursor { CGWarpMouseCursorPosition(p) }  // undo the pre-commit drift
+            if let p = savedCursor { CGWarpMouseCursorPosition(p) }  // undo the pre-commit drift,
+            CGAssociateMouseAndMouseCursorPosition(1)               // then release (avoids a post-warp stall)
         }
         track = nil
         savedCursor = nil
+        updateTap()
+        if swallowUntil > CFAbsoluteTimeGetCurrent() {              // turn the tap off once the window has passed
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self else { return }
+                self.lock.lock(); self.updateTap(); self.lock.unlock()
+            }
+        }
     }
+
+    /// Lock held.
+    private func updateTap() {
+        let want = track != nil || swallowingUp || CFAbsoluteTimeGetCurrent() < swallowUntil
+        guard want != tapOn else { return }
+        tapOn = want
+        setTapEnabled?(want)
+    }
+
+    /// Whether the tap should be on (it re-enables itself after a timeout only then).
+    var tapWanted: Bool { lock.lock(); defer { lock.unlock() }; return tapOn }
 
     private func modifierHeld() -> Bool {
         guard let m = cfg.requireModifier?.lowercased() else { return true }
@@ -229,16 +336,15 @@ final class GestureEngine {
         lock.lock(); defer { lock.unlock() }
         switch type {
         case .leftMouseDown, .rightMouseDown:
-            if var t = track {
+            if let t = track {
                 if t.committed { swallowingUp = true; return true }
-                t.clicked = true                                    // a real click: not a tap
-                track = t
+                endTrack()                                          // a real click: the touch is macOS's
                 return false
             }
             if CFAbsoluteTimeGetCurrent() < swallowUntil { swallowingUp = true; return true }
             return false
         case .leftMouseUp, .rightMouseUp:
-            if swallowingUp { swallowingUp = false; return true }
+            if swallowingUp { swallowingUp = false; updateTap(); return true }
             return false
         case .leftMouseDragged, .rightMouseDragged:
             return track?.committed == true
