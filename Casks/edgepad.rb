@@ -1,6 +1,6 @@
 cask "edgepad" do
-  version "0.3.0"
-  sha256 "49710537944065f49f0afe9bc370e61ff895c03accff40b6423690cbaafe8a3f"
+  version "0.3.1"
+  sha256 "1fd3b00a4a9f62578801ce9132091501f6f853676fe38998d44c0f270078bb8e"
 
   url "https://github.com/sbaillar/edgePad/releases/download/v#{version}/EdgePad-#{version}.zip"
   name "EdgePad"
