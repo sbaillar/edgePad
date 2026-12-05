@@ -57,7 +57,7 @@ enum ClaudeApp {
     }
 
     /// Sets up a corner for Claude: tap opens Quick Entry, double-tap a new chat, and press and
-    /// hold dictates into Claude, then sends with Return when you lift.
+    /// hold dictates into Claude; lifting stops dictation and sends with Return a second later.
     static func applyCorner(_ corner: String, to cfg: inout Config) throws {
         let s = shortcuts()
         try Plugins.save(plugin(s))
@@ -66,7 +66,7 @@ enum ClaudeApp {
         var hold = Action.none
         if let d = s.dictation {
             hold = Action(type: .pressRelease, value: d, with: bundleID)
-            hold.params = ["release": "return", "delay": "0.5", "label": "Dictate"]
+            hold.params = ["release": "\(d), wait 1, return", "label": "Dictate"]
         }
         let p = Config.cornerPaths(corner)
         cfg[keyPath: p.tap] = tap; cfg[keyPath: p.double] = double; cfg[keyPath: p.hold] = hold

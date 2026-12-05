@@ -76,7 +76,7 @@ using the trackpad, so pointing, scrolling and dragging near the edges behave as
 |---|---|
 | **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. |
 | **Edges** | What each side edge controls: volume of the current output, volume of one device (e.g. always the headphones), display brightness, keyboard backlight, or a custom control. Volume steps of 1, 2, 5 or 10%. |
-| **Strips & Corners** | The bottom and top strips (swipe left, swipe right, tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude corner** set-up. |
+| **Strips & Corners** | The bottom and top strips (swipe left, swipe right, tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude** and **ChatGPT corner** set-ups. |
 | **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
 | **General** | On/off (⌃⌥⌘P), haptic feedback by kind and its strength (1–10), open at login, automatic updates and **Check Now**, Accessibility status. |
 
@@ -115,21 +115,25 @@ Each of the four corners has three slots: **tap**, **double-tap** and **press an
   so a resting palm won't set them off.
 - **Corner size** is on the Zones tab; corners are square on the pad.
 
-### Claude corner
+### Claude and ChatGPT corners
 
-Strips & Corners → **Claude corner → Set Up…**, then pick a corner. EdgePad reads the
-shortcuts set in the Claude app (Quick Entry, Voice Quick Entry, Dictation), makes the
-Claude plugin match them, and sets up the corner:
+Strips & Corners → **Claude corner** or **ChatGPT corner** → **Set Up…**, then pick a corner:
 
-| Gesture | Does |
-|---|---|
-| Tap | **Ask**: opens Claude's Quick Entry, from any app |
-| Double-tap | **New Chat** in Claude |
-| Press and hold | **Dictate**: brings Claude forward and starts dictation (⌘D); lift to send (Return, half a second later) |
+| Gesture | Claude | ChatGPT |
+|---|---|---|
+| Tap | **Ask**: Claude's Quick Entry, from any app | **Ask**: ChatGPT's Mini window (⌥Space), from any app |
+| Double-tap | **New Chat** in Claude | **New Chat** in ChatGPT |
+| Press and hold | **Dictate**: brings Claude forward and starts dictation (⌘D) | **Dictate**: brings ChatGPT forward and starts dictation (⌘⇧D) |
+| Lift | stops dictation, then sends with Return a second later | the same |
 
-The Claude plugin is refreshed from the Claude app's shortcuts each time EdgePad starts, so
-a shortcut changed in Claude carries over. (Hand edits to the Claude plugin are replaced.)
-Each slot can still be changed like any other action.
+For Claude, EdgePad reads the shortcuts set in the Claude app (Quick Entry, Voice Quick
+Entry, Dictation) and makes the Claude plugin match them. The Claude plugin is refreshed
+from those shortcuts each time EdgePad starts, so a shortcut changed in Claude carries over.
+(Hand edits to the Claude plugin are replaced.) ChatGPT doesn't store its shortcuts where
+EdgePad can read them, so its corner uses ChatGPT's defaults; if you've changed them, edit
+the ChatGPT plugin to match. If a long message gets cut off before it's sent, raise the
+`wait` in the hold slot's **On release** keys. Each slot can still be changed like any other
+action.
 
 ### Push-to-talk dictation (keys on press and release)
 

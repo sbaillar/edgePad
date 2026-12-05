@@ -377,19 +377,10 @@ private struct StripTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                HStack {
-                    Text("Claude corner")
-                    Spacer()
-                    Menu("Set Up…") {
-                        Button("Top Left Corner") { claudeCorner("topLeft") }
-                        Button("Top Right Corner") { claudeCorner("topRight") }
-                        Button("Bottom Left Corner") { claudeCorner("bottomLeft") }
-                        Button("Bottom Right Corner") { claudeCorner("bottomRight") }
-                    }
-                    .fixedSize()
-                }
+                aiCornerRow("Claude corner") { try ClaudeApp.applyCorner($0, to: &$1) }
+                aiCornerRow("ChatGPT corner") { try ChatGPTApp.applyCorner($0, to: &$1) }
             } footer: {
-                Text("Uses the shortcuts set in the Claude app: tap for Quick Entry, double-tap for a new chat, press and hold to dictate into Claude — lift to send. Replaces that corner's actions.")
+                Text("Tap to ask from any app, double-tap for a new chat, press and hold to dictate — lift to send. Claude's use the shortcuts set in the Claude app; ChatGPT's use its default shortcuts. Replaces that corner's actions.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(Config.corners, id: \.self) { name in
@@ -420,10 +411,21 @@ extension StripTab {
          "bottomLeft": "Bottom left corner", "bottomRight": "Bottom right corner"][name] ?? name
     }
 
-    func claudeCorner(_ corner: String) {
-        do { try ClaudeApp.applyCorner(corner, to: &model.config) }
-        catch {
-            let a = NSAlert(); a.messageText = "Couldn't set up the Claude corner"; a.informativeText = "\(error)"; a.runModal()
+    func aiCornerRow(_ title: String, apply: @escaping (String, inout Config) throws -> Void) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Menu("Set Up…") {
+                ForEach(Config.corners, id: \.self) { c in
+                    Button(cornerTitle(c).replacingOccurrences(of: " corner", with: "").capitalized + " Corner") {
+                        do { try apply(c, &model.config) }
+                        catch {
+                            let a = NSAlert(); a.messageText = "Couldn't set up the \(title)"; a.informativeText = "\(error)"; a.runModal()
+                        }
+                    }
+                }
+            }
+            .fixedSize()
         }
     }
 }
