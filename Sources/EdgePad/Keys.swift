@@ -87,9 +87,9 @@ enum Keys {
     static func hold(_ spec: String, down: Bool) -> Bool {
         var flags: CGEventFlags = []
         var code: CGKeyCode?
-        var lastModifier: CGKeyCode?
+        var mods: [(CGEventFlags, CGKeyCode)] = []
         for part in spec.lowercased().split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces) }) {
-            if let (flag, key) = modifiers[part] { flags.insert(flag); lastModifier = key }
+            if let m = modifiers[part] { flags.insert(m.0); mods.append(m) }
             else if let c = keyCodes[part] { code = c }
             else { return false }
         }
@@ -100,10 +100,17 @@ enum Keys {
             ev?.post(tap: .cghidEventTap)
             return true
         }
-        guard let lastModifier, let ev = CGEvent(keyboardEventSource: src, virtualKey: lastModifier, keyDown: down) else { return false }
-        ev.type = .flagsChanged
-        ev.flags = down ? flags : []
-        ev.post(tap: .cghidEventTap)
+        guard !mods.isEmpty else { return false }
+        // Modifiers alone: one key at a time, as fingers would (pressed in order, let go in
+        // reverse), since push-to-talk apps such as Superwhisper watch each key.
+        var held: CGEventFlags = down ? [] : flags
+        for (flag, key) in down ? mods : mods.reversed() {
+            if down { held.insert(flag) } else { held.remove(flag) }
+            guard let ev = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down) else { return false }
+            ev.type = .flagsChanged
+            ev.flags = held
+            ev.post(tap: .cghidEventTap)
+        }
         return true
     }
 
