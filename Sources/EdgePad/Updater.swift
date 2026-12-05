@@ -14,6 +14,8 @@ final class Updater: ObservableObject {
     static let releasesURL = URL(string: "https://api.github.com/repos/sbaillar/edgePad/releases/latest")!
 
     var automatic: () -> Bool = { true }
+    /// Called just before EdgePad quits to be replaced by a new version.
+    var willRestart: (() -> Void)?
     private var timer: Timer?
     private var busy = false
 
@@ -180,6 +182,7 @@ final class Updater: ObservableObject {
         p.arguments = ["-c", script, "edgepad-update", "\(getpid())", Bundle.main.bundleURL.path, new.path, requirement, release.version]
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         try p.run()
+        willRestart?()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { NSApp.terminate(nil) }
     }
 

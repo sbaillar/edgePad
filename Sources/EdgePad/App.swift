@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.onLiveActive = { [weak self] on in self?.liveWanted = on; self?.setLive(on) }
         EventTap.engine = engine
         Updater.shared.automatic = { [model] in model.config.autoUpdate }
+        Updater.shared.willRestart = { [weak self] in
+            // An open Settings window comes back where it was once the new version starts.
+            guard let w = self?.settingsWindow, w.isVisible, !w.isMiniaturized else { return }
+            UserDefaults.standard.set(NSStringFromRect(w.frame), forKey: "reopenSettings")
+        }
         Updater.shared.start()
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -62,6 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.engine.resetTouches(); self?.touch?.restart() }
         }
         if !FileManager.default.fileExists(atPath: Config.url.path) { openSettings() }   // first launch
+        if let f = UserDefaults.standard.string(forKey: "reopenSettings") {   // restarted by an update
+            UserDefaults.standard.removeObject(forKey: "reopenSettings")
+            openSettings()
+            let r = NSRectFromString(f)
+            settingsWindow?.setFrameTopLeftPoint(NSPoint(x: r.minX, y: r.maxY))
+        }
     }
 
     private func startTap() {
