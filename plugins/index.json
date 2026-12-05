@@ -10,6 +10,14 @@
       "file": "claude.json"
     },
     {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "category": "AI",
+      "symbol": "bubble.left.and.text.bubble.right",
+      "summary": "Ask (Mini), new chat, dictation, voice mode, search \u2014 ChatGPT's default shortcuts",
+      "file": "chatgpt.json"
+    },
+    {
       "id": "system",
       "name": "System",
       "category": "System",
@@ -64,6 +72,14 @@
       "symbol": "music.note",
       "summary": "Play/pause, skip, volume, like",
       "file": "spotify.json"
+    },
+    {
+      "id": "apple-music",
+      "name": "Apple Music",
+      "category": "Media",
+      "symbol": "music.note",
+      "summary": "Play/pause, next, previous, volume, current song, mini player",
+      "file": "apple-music.json"
     },
     {
       "id": "browser",

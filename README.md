@@ -16,8 +16,8 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 Actions (see [Choosing an action](#choosing-an-action)): mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
 shell command, **keys on press and release** (press-and-hold slots: e.g. start dictation in
 an app on press, send Return on lift, like a Stream Deck push-to-talk button), or a **plugin**
-installed from this repo's catalog (Teams, Zoom, Slack, Google Meet, Spotify, Home Assistant,
-System, Windows & Desktop, Screenshots, Browser) or made in the built-in editor.
+installed from this repo's catalog (ChatGPT, Teams, Zoom, Slack, Google Meet, Spotify, Apple Music,
+Home Assistant, System, Windows & Desktop, Screenshots, Browser) or made in the built-in editor.
 
 - A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
   sideways move on a side edge, or a physical click give the touch back to macOS.
@@ -197,18 +197,20 @@ menu, e.g. **Teams → Mute / Unmute**; **Remove** takes one out of the menus ag
 | Category | Plugin | Actions |
 |---|---|---|
 | AI | Claude | Ask (Quick Entry, anywhere) · Ask by Voice · New Chat ⌘N · Dictation ⌘D · Search & Commands ⌘K · Toggle Sidebar ⌘B |
+| AI | ChatGPT | Ask (Mini, anywhere) ⌥Space · New Chat ⌘N · Temporary Chat ⌘⇧N · Dictation ⌘⇧D · Voice Mode ⌃⇧V · Search Chats ⌘K · Toggle Sidebar ⌘⇧S |
 | Meetings | Teams | Mute ⌘⇧M · Camera ⌘⇧O · Hang Up ⌘⇧H · Accept with Video ⌘⇧V · Accept Audio ⌘⇧A · Decline ⌘⇧D · Raise Hand ⌘⇧K |
 | Meetings | Zoom | Mute ⌘⇧A · Camera ⌘⇧V · Leave ⌘W · Raise Hand ⌥Y · Share Screen ⌘⇧S |
 | Meetings | Slack | Huddle Mute ⌘⇧Space · Leave Huddle ⌘⇧H |
 | Meetings | Google Meet | Mute ⌘D · Camera ⌘E · Raise Hand ⌃⌘H (browser in front) |
 | Media | Spotify | Play/Pause · Next · Previous · Volume · Like |
+| Media | Apple Music | Play/Pause · Next · Previous · Volume · Go to Current Song ⌘L · Mini Player ⌥⌘M |
 | Home | Home Assistant | Toggle / On / Off a device · Scene · Script · any service |
 | System | System | Lock Screen · Display Off · Lock and Display Off · Sleep · Screen Saver · Dark Mode |
 | System | Windows & Desktop | Mission Control · App Windows · Desktop Left/Right · Full Screen · Minimize · Hide · Spotlight |
 | System | Screenshots | Area · Screen · Area to Clipboard · Toolbar |
 | Apps | Browser | New/Close/Reopen Tab · Next/Previous Tab · Back · Forward · Reload |
 
-Plugins with an app (Teams, Zoom, Slack, Spotify) bring it forward for a moment to receive
+Plugins with an app (Teams, Zoom, Slack, Spotify, Apple Music) bring it forward for a moment to receive
 the keys, then put your previous app back. These are the vendors' default shortcuts.
 
 **Your own plugins**: Settings → Plugins → **New Plugin…**. Give it a name, optionally the app

@@ -1,0 +1,53 @@
+{
+  "id": "apple-music",
+  "name": "Apple Music",
+  "category": "Media",
+  "symbol": "music.note",
+  "apps": [
+    "com.apple.Music"
+  ],
+  "actions": [
+    {
+      "id": "playPause",
+      "name": "Play / Pause",
+      "symbol": "playpause.fill",
+      "keys": "space"
+    },
+    {
+      "id": "next",
+      "name": "Next",
+      "symbol": "forward.fill",
+      "keys": "cmd+right"
+    },
+    {
+      "id": "previous",
+      "name": "Previous",
+      "symbol": "backward.fill",
+      "keys": "cmd+left"
+    },
+    {
+      "id": "volumeUp",
+      "name": "Volume Up",
+      "symbol": "speaker.wave.3.fill",
+      "keys": "cmd+up"
+    },
+    {
+      "id": "volumeDown",
+      "name": "Volume Down",
+      "symbol": "speaker.wave.1.fill",
+      "keys": "cmd+down"
+    },
+    {
+      "id": "currentSong",
+      "name": "Go to Current Song",
+      "symbol": "music.note.list",
+      "keys": "cmd+l"
+    },
+    {
+      "id": "miniPlayer",
+      "name": "Mini Player",
+      "symbol": "rectangle.on.rectangle",
+      "keys": "cmd+option+m"
+    }
+  ]
+}
