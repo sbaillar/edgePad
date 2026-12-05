@@ -731,6 +731,7 @@ private struct UpdateRow: View {
 
 private struct GeneralTab: View {
     @ObservedObject var model: SettingsModel
+    @State private var playingTune = false
     var body: some View {
         Form {
             Section {
@@ -774,6 +775,21 @@ private struct GeneralTab: View {
                 LabeledContent("Settings are saved to") {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Config.url]) }
                 }
+            }
+            Section {
+                LabeledContent {
+                    Button(playingTune ? "Playing…" : "Play") {
+                        playingTune = true
+                        Haptics.playTune { playingTune = false }
+                    }
+                    .disabled(playingTune)
+                } label: {
+                    Label("Play Music", systemImage: playingTune ? "music.note.list" : "music.note")
+                        .symbolEffect(.pulse, isActive: playingTune)
+                }
+            } footer: {
+                Text("A 15-second spy theme on the trackpad's motor. Rest a finger on the pad to feel it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
