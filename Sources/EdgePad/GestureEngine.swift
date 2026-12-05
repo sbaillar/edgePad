@@ -24,7 +24,7 @@ final class GestureEngine {
         var committed = false          // slide/swipe running: pointer frozen, clicks swallowed
         var fired = false              // media swipe already skipped a track
         var lastTime: Double           // time of the last frame from its pad
-        let size: Double               // contact size (ellipse major axis) when it landed
+        var size: Double               // largest contact size (ellipse major axis) so far: a palm spreads as it lands
         var held: Action?              // press-and-hold fired: this runs its release on lift
     }
 
@@ -52,10 +52,13 @@ final class GestureEngine {
     /// A slide or swipe commits only once the touch has been alone this long, so the first
     /// finger of a two-finger scroll can't change the volume before the second one lands.
     private let settleTime = 0.08
-    /// Palms and resting thumbs: a touch that lands within `typingQuiet` of a key press, sits
-    /// `restAfter` without starting a slide, or is far larger than your usual finger is ignored.
-    private let typingQuiet = 0.5, restAfter = 0.8, palmRatio = 1.8
-    private var fingerSize = 0.0, fingerSamples = 0      // running average of intentional touches
+    /// Palms and resting thumbs: a touch that lands within `typingQuiet` of a key press (longer,
+    /// `tapTypingQuiet`, in the strips and corners, where palms rest and a brush is a tap), sits
+    /// `restAfter` without starting a slide, or grows far larger than your usual finger is ignored.
+    private let typingQuiet = 0.5, tapTypingQuiet = 1.0, restAfter = 0.8, palmRatio = 1.8
+    /// Running average size of deliberate touches (slides and swipes), kept across launches.
+    private var fingerSize = UserDefaults.standard.double(forKey: "fingerSize")
+    private var fingerSamples = UserDefaults.standard.integer(forKey: "fingerSamples")
 
     /// Turns the click-filtering event tap on and off: it only needs to see clicks while a
     /// gesture is under way or a tap-to-click is due to be dropped, so the rest of the time
@@ -106,7 +109,7 @@ final class GestureEngine {
             guard f.contacts.count == 1, let c = f.contacts.first, !prev.contains(c.id),
                   f.time - (lastForeign[f.device] ?? -.infinity) > quietAfter,
                   let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM),
-                  !buttonDown(), !recentlyTyped(), !isPalm(c.size), modifierHeld() else {
+                  !buttonDown(), !recentlyTyped(zone), !isPalm(c.size), modifierHeld() else {
                 logIgnored(f, prev: prev)
                 if !f.contacts.isEmpty { lastForeign[f.device] = f.time }   // the trackpad is in use
                 return
@@ -129,6 +132,10 @@ final class GestureEngine {
         guard let c = f.contacts.first(where: { $0.id == t.id }) else { lift(t, at: f.time); return }
 
         t.lastX = c.x; t.lastY = c.y
+        t.size = max(t.size, c.size)
+        if t.held == nil, isPalm(t.size) {                      // it spread: a palm settling, not a finger
+            endTrack(String(format: "palm (size %.1f, finger ~%.1f)", t.size, fingerSize)); lastForeign[f.device] = f.time; return
+        }
         let dx = c.x - t.startX, dy = c.y - t.startY
         t.maxMove = max(t.maxMove, hypot(dx, dy))
         let settled = f.time - t.startTime >= settleTime
@@ -238,12 +245,12 @@ final class GestureEngine {
 
     private func lift(_ t: Track, at time: Double) {
         let isTap = t.held == nil && !t.committed && time - t.startTime < tapTime && t.maxMove < tapMM
-        if isTap { learnFinger(t.size) }
         let device = t.device
         let stripTap = t.zone == .top ? cfg.topTap : cfg.tap
         switch t.zone {
         case .bottom, .top:
             guard isTap, stripTap.type != .none else { break }
+            diag.notice("tap \(String(describing: t.zone), privacy: .public) size \(t.size, format: .fixed(precision: 1)) finger ~\(self.fingerSize, format: .fixed(precision: 1))")
             main { Haptics.action(stripTap, device); Actions.run(stripTap) }
             swallowUntil = CFAbsoluteTimeGetCurrent() + 0.3
         case .corner where t.held != nil:
@@ -251,6 +258,7 @@ final class GestureEngine {
         case .corner(let name) where !isTap:
             NSLog("EdgePad: %@ touch not a tap (%.2fs, moved %.1fmm)", name, time - t.startTime, t.maxMove)
         case .corner(let name) where isTap:
+            diag.notice("tap \(name, privacy: .public) size \(t.size, format: .fixed(precision: 1)) finger ~\(self.fingerSize, format: .fixed(precision: 1))")
             let paths = Config.cornerPaths(name)
             let double = cfg[keyPath: paths.double], single = cfg[keyPath: paths.tap]
             tapToken += 1
@@ -387,23 +395,24 @@ final class GestureEngine {
         let since = f.time - (lastForeign[f.device] ?? -.infinity)
         let why = since <= quietAfter ? String(format: "trackpad in use %.2fs ago", since)
             : buttonDown() ? "mouse button down"
-            : recentlyTyped() ? "typing"
+            : recentlyTyped(zone) ? "typing"
             : isPalm(c.size) ? String(format: "palm (size %.1f, finger ~%.1f)", c.size, fingerSize)
             : "modifier not held"
         diag.notice("ignored \(String(describing: zone), privacy: .public): \(why, privacy: .public)")
     }
 
-    /// Typing just now: a palm brushing the pad's lower corners, not a gesture.
-    private func recentlyTyped() -> Bool {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < typingQuiet
+    /// Typing just now: a palm brushing the pad, not a gesture. Strips and corners, where a
+    /// brush counts as a tap, wait longer than the side edges.
+    private func recentlyTyped(_ zone: Zone) -> Bool {
+        let quiet: Double
+        switch zone { case .left, .right: quiet = typingQuiet; default: quiet = tapTypingQuiet }
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < quiet
     }
 
     /// Much larger than the touches that have run gestures so far (learnt as you use it; no
     /// opinion until there are a few).
     private func isPalm(_ size: Double) -> Bool {
-        let palm = fingerSamples >= 8 && fingerSize > 0 && size > fingerSize * palmRatio
-        if palm { NSLog("EdgePad: ignored a large contact (%.1f, finger ~%.1f)", size, fingerSize) }
-        return palm
+        fingerSamples >= 8 && fingerSize > 0 && size > fingerSize * palmRatio
     }
 
     private func learnFinger(_ size: Double) {
@@ -411,6 +420,8 @@ final class GestureEngine {
         fingerSamples += 1
         let w = 1 / Double(min(fingerSamples, 30))         // plain average at first, then a moving one
         fingerSize += (size - fingerSize) * w
+        let (s, n) = (fingerSize, fingerSamples)
+        DispatchQueue.main.async { UserDefaults.standard.set(s, forKey: "fingerSize"); UserDefaults.standard.set(n, forKey: "fingerSamples") }
     }
 
     /// A mouse button is down: a drag (click-hold, tap-to-drag, drag lock) is in progress.

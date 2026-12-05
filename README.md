@@ -175,8 +175,8 @@ EdgePad reopens.
   Accessibility is granted (Settings → General). If you set a modifier key on the Zones tab,
   it must be held.
 - **An edge stops responding**: lift your finger and touch again. Gestures don't start while
-  another finger or your palm is on the pad, within half a second of typing, or if your
-  finger rests 0.8 s before sliding. To see exactly why a touch was ignored:
+  another finger or your palm is on the pad, within half a second of typing (a second for the
+  strips and corners), or if your finger rests 0.8 s before sliding. To see exactly why a touch was ignored:
 
   ```bash
   log stream --level debug --predicate 'subsystem == "casa.baillargeon.edgepad"'
@@ -296,8 +296,10 @@ trackpads and live touch positions for 5 s — handy for checking the touch read
   held (dragging, tap-to-drag, drag lock), within 0.4 s of other use (pointing, two-finger
   scrolling, a drag you're re-gripping), or when a second finger joins. A slide also waits
   80 ms before acting, so the first finger of a scroll can't nudge the volume.
-- Palms and resting thumbs: a touch within 0.5 s of typing, one that rests 0.8 s without
-  sliding, or one far larger than the fingers you've used for gestures is ignored.
+- Palms and resting thumbs: a touch within 0.5 s of typing (1 s in the strips and corners,
+  where a brush counts as a tap), one that rests 0.8 s without sliding, or one that grows
+  far larger than the fingers you've slid and swiped with (checked for the whole touch, as
+  a palm spreads after it lands; the learnt size is kept across restarts) is ignored.
 - A Magic Trackpad that connects or disconnects is picked up on its own (IOKit
   notification, no polling); wake from sleep restarts the trackpads too.
 - A session event tap drops clicks/drags during a slide and the tap-to-click right after a
