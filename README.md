@@ -179,8 +179,8 @@ gestures in effect for the app in front.
 Menu bar → **Show Overlay** (or General → **Overlay**) opens a small glass window with your
 zones as they are right now, a dot where your finger is, a Finger / Palm tag for the touch,
 and the last three gestures. Drag it anywhere, drag an edge to resize it; right-click it to
-put it **On the desktop** (under your windows, on every Space, like a widget) or **Above other
-windows**, or to hide the recent gestures. General sets its opacity.
+put it **Above other windows** (the default) or **On the desktop, behind windows** (on every
+Space, like a desktop widget: visible where no window covers it), or to hide the recent gestures. General sets its opacity.
 
 ### Pausing
 

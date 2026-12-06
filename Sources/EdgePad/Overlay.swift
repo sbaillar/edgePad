@@ -10,13 +10,13 @@ final class Overlay: NSObject, ObservableObject, NSWindowDelegate {
     enum Placement: String, CaseIterable, Identifiable {
         case desktop, floating
         var id: String { rawValue }
-        var label: String { self == .desktop ? "On the desktop" : "Above other windows" }
+        var label: String { self == .desktop ? "On the desktop, behind windows" : "Above other windows" }
     }
 
     @Published var shown = UserDefaults.standard.bool(forKey: "overlayShown") {
         didSet { UserDefaults.standard.set(shown, forKey: "overlayShown"); update(); onShownChange?(shown) }
     }
-    @Published var placement = Placement(rawValue: UserDefaults.standard.string(forKey: "overlayPlacement") ?? "") ?? .desktop {
+    @Published var placement = Placement(rawValue: UserDefaults.standard.string(forKey: "overlayPlacement") ?? "") ?? .floating {
         didSet { UserDefaults.standard.set(placement.rawValue, forKey: "overlayPlacement"); applyLevel() }
     }
     @Published var opacity = UserDefaults.standard.object(forKey: "overlayOpacity") as? Double ?? 1 {
@@ -43,6 +43,7 @@ final class Overlay: NSObject, ObservableObject, NSWindowDelegate {
             let p = panel ?? make(model)
             applyLevel()
             p.alphaValue = opacity
+            if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(p.frame) }) { place(p) }
             p.orderFrontRegardless()
         } else {
             panel?.orderOut(nil)
@@ -79,12 +80,17 @@ final class Overlay: NSObject, ObservableObject, NSWindowDelegate {
         ])
         p.contentView = glass
 
-        if !p.setFrameUsingName("EdgePadOverlay"), let s = NSScreen.main?.visibleFrame {
-            p.setFrameOrigin(NSPoint(x: s.maxX - 360, y: s.minY + 20))   // bottom right, out of the way
-        }
+        if !p.setFrameUsingName("EdgePadOverlay") { place(p) }
         p.setFrameAutosaveName("EdgePadOverlay")
         panel = p
         return p
+    }
+
+    /// Bottom centre of the screen the pointer is on, where it's easy to find.
+    private func place(_ p: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        guard let s = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame else { return }
+        p.setFrameOrigin(NSPoint(x: s.midX - p.frame.width / 2, y: s.minY + 40))
     }
 
     /// Desktop: just above the desktop icons, under every window, on every Space, like a

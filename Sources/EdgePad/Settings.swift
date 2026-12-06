@@ -877,7 +877,7 @@ private struct OverlaySection: View {
                 Toggle("Show recent gestures", isOn: $overlay.showRecent)
             }
         } header: { Text("Overlay") } footer: {
-            Text("A glass window with your zones, your finger on the pad, and what last ran, so Settings don't need to stay open. Drag it to move it, drag an edge to resize it; right-click it for options. Also in the menu bar menu.")
+            Text("A glass window with your zones, your finger on the pad, and what last ran, so Settings don't need to stay open. Drag it to move it, drag an edge to resize it; right-click it for options. Also in the menu bar menu. On the desktop, it sits behind your windows like a desktop widget: move windows aside (or show the desktop) to see it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
