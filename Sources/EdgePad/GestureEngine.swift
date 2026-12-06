@@ -52,10 +52,10 @@ final class GestureEngine {
     /// A slide or swipe commits only once the touch has been alone this long, so the first
     /// finger of a two-finger scroll can't change the volume before the second one lands.
     private let settleTime = 0.08
-    /// Palms and resting thumbs: a touch that lands within `typingQuiet` of a key press (longer,
-    /// `tapTypingQuiet`, in the strips and corners, where palms rest and a brush is a tap), sits
-    /// `restAfter` without starting a slide, or grows far larger than your usual finger is ignored.
-    private let typingQuiet = 0.5, tapTypingQuiet = 1.0, restAfter = 0.8, palmRatio = 1.8
+    /// Palms and resting thumbs: a touch that lands within `cfg.typingPause` of a key press, sees
+    /// a key pressed while it's down, sits `restAfter` without starting a slide, or grows past
+    /// `cfg.palmLimit` times your usual finger is ignored.
+    private let restAfter = 0.8
     /// Running average size of deliberate touches (slides and swipes), kept across launches.
     private var fingerSize = UserDefaults.standard.double(forKey: "fingerSize")
     private var fingerSamples = UserDefaults.standard.integer(forKey: "fingerSamples")
@@ -69,8 +69,6 @@ final class GestureEngine {
     // Tunables, in millimetres and seconds.
     private let commitMM = 2.0, abandonMM = 3.0, stepMM = 4.0
     private let swipeMM = 12.0, tapMM = 3.0, tapTime = 0.3, doubleTapGap = 0.4
-    /// A finger kept still this long in a zone with a Press-and-hold action holds.
-    private let holdTime = 0.35
 
     var config: Config {
         get { lock.lock(); defer { lock.unlock() }; return cfg }
@@ -109,7 +107,7 @@ final class GestureEngine {
             guard f.contacts.count == 1, let c = f.contacts.first, !prev.contains(c.id),
                   f.time - (lastForeign[f.device] ?? -.infinity) > quietAfter,
                   let zone = zone(nx: c.nx, ny: c.ny, aspect: f.widthMM / f.heightMM),
-                  !buttonDown(), !recentlyTyped(zone), !isPalm(c.size), modifierHeld() else {
+                  !buttonDown(), !recentlyTyped(), !isPalm(c.size), modifierHeld() else {
                 logIgnored(f, prev: prev)
                 if !f.contacts.isEmpty { lastForeign[f.device] = f.time }   // the trackpad is in use
                 return
@@ -136,11 +134,15 @@ final class GestureEngine {
         if t.held == nil, isPalm(t.size) {                      // it spread: a palm settling, not a finger
             endTrack(String(format: "palm (size %.1f, finger ~%.1f)", t.size, fingerSize)); lastForeign[f.device] = f.time; return
         }
+        if t.held == nil,                                       // typing while it's down: a resting palm
+           CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < f.time - t.startTime {
+            endTrack("typing during the touch"); lastForeign[f.device] = f.time; return
+        }
         let dx = c.x - t.startX, dy = c.y - t.startY
         t.maxMove = max(t.maxMove, hypot(dx, dy))
         let settled = f.time - t.startTime >= settleTime
         if t.held != nil { track = t; return }                  // holding: nothing else until the lift
-        if !t.committed, f.time - t.startTime >= holdTime, t.maxMove < tapMM * 1.5,
+        if !t.committed, f.time - t.startTime >= cfg.holdDelay, t.maxMove < tapMM * 1.5,
            let hold = holdAction(t.zone), hold.type != .none {  // press and hold
             t.held = hold
             track = t
@@ -149,7 +151,7 @@ final class GestureEngine {
             main { Haptics.action(hold, device); Actions.press(hold) }
             return
         }
-        if !t.committed && f.time - t.startTime > restAfter {   // resting there, not sliding
+        if !t.committed && f.time - t.startTime > max(restAfter, cfg.holdDelay + 0.05) {   // resting there, not sliding
             endTrack("rested without sliding"); lastForeign[f.device] = f.time; return
         }
 
@@ -209,8 +211,9 @@ final class GestureEngine {
     // MARK: live touch for the settings diagram
 
     /// Called on the main thread with the first contact (normalized) or nil, ~30 times a second.
-    private var _onLiveTouch: ((CGPoint?, Double) -> Void)?
-    var onLiveTouch: ((CGPoint?, Double) -> Void)? {
+    /// (position, pad aspect, contact size, learnt finger size)
+    private var _onLiveTouch: ((CGPoint?, Double, Double?, Double?) -> Void)?
+    var onLiveTouch: ((CGPoint?, Double, Double?, Double?) -> Void)? {
         get { _onLiveTouch }                                  // read with the lock held (handle)
         set { lock.lock(); _onLiveTouch = newValue; lock.unlock() }
     }
@@ -226,7 +229,9 @@ final class GestureEngine {
         liveWasEmpty = c == nil
         let point = c.map { CGPoint(x: $0.nx, y: $0.ny) }
         let aspect = f.widthMM / f.heightMM
-        DispatchQueue.main.async { cb(point, aspect) }
+        let size = track.map { t in f.contacts.first { $0.id == t.id }.map { max(t.size, $0.size) } ?? t.size } ?? c?.size
+        let finger = fingerSamples >= 3 ? fingerSize : nil
+        DispatchQueue.main.async { cb(point, aspect, size, finger) }
     }
 
     private func steps(_ t: inout Track, y: Double) {
@@ -395,24 +400,21 @@ final class GestureEngine {
         let since = f.time - (lastForeign[f.device] ?? -.infinity)
         let why = since <= quietAfter ? String(format: "trackpad in use %.2fs ago", since)
             : buttonDown() ? "mouse button down"
-            : recentlyTyped(zone) ? "typing"
+            : recentlyTyped() ? "typing"
             : isPalm(c.size) ? String(format: "palm (size %.1f, finger ~%.1f)", c.size, fingerSize)
             : "modifier not held"
         diag.notice("ignored \(String(describing: zone), privacy: .public): \(why, privacy: .public)")
     }
 
-    /// Typing just now: a palm brushing the pad, not a gesture. Strips and corners, where a
-    /// brush counts as a tap, wait longer than the side edges.
-    private func recentlyTyped(_ zone: Zone) -> Bool {
-        let quiet: Double
-        switch zone { case .left, .right: quiet = typingQuiet; default: quiet = tapTypingQuiet }
-        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < quiet
+    /// Typing just now: a palm brushing the pad, not a gesture.
+    private func recentlyTyped() -> Bool {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < cfg.typingPause
     }
 
     /// Much larger than the touches that have run gestures so far (learnt as you use it; no
     /// opinion until there are a few).
     private func isPalm(_ size: Double) -> Bool {
-        fingerSamples >= 8 && fingerSize > 0 && size > fingerSize * palmRatio
+        fingerSamples >= 3 && fingerSize > 0 && size > fingerSize * cfg.palmLimit
     }
 
     private func learnFinger(_ size: Double) {

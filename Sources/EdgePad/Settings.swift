@@ -5,6 +5,8 @@ import SwiftUI
 final class LiveTouch: ObservableObject {
     @Published var touch: CGPoint?
     @Published var aspect: Double = 1.6
+    @Published var size: Double?       // the latest touch's size (largest while it was down)
+    @Published var finger: Double?     // your usual finger, once learnt
 }
 
 private struct LiveDiagram: View {
@@ -101,6 +103,12 @@ private struct ZonesTab: View {
                         Text("No key needed").tag(String?.none)
                         ForEach(["fn", "ctrl", "option", "cmd", "shift"], id: \.self) { Text($0).tag(String?.some($0)) }
                     }
+                    LabeledContent("Press and hold after") {
+                        HStack {
+                            Slider(value: $model.config.holdDelay, in: 0.35...1.5, step: 0.05)
+                            Text(String(format: "%.2f s", model.config.holdDelay)).monospacedDigit().frame(width: 44, alignment: .trailing)
+                        }
+                    }
                     Button("Reset Sizes") {
                         let d = Config()
                         model.config.leftWidth = d.leftWidth; model.config.rightWidth = d.rightWidth
@@ -109,6 +117,7 @@ private struct ZonesTab: View {
                         model.config.topWidth = d.topWidth
                     }
                 }
+                PalmSection(config: $model.config, live: model.live)
             }
             .formStyle(.grouped)
         }
@@ -799,5 +808,56 @@ private struct GeneralTab: View {
 extension Binding where Value == String? {
     var orEmpty: Binding<String> {
         Binding<String>(get: { wrappedValue ?? "" }, set: { wrappedValue = $0.isEmpty ? nil : $0 })
+    }
+}
+
+/// Palm rejection settings, with the size of the touch on the pad right now to tune against.
+private struct PalmSection: View {
+    @Binding var config: Config
+    @ObservedObject var live: LiveTouch
+
+    var body: some View {
+        Section {
+            LabeledContent("Ignore the trackpad after typing") {
+                HStack {
+                    Slider(value: $config.typingPause, in: 0.25...3, step: 0.25)
+                    Text(String(format: "%.2g s", config.typingPause)).monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+            }
+            LabeledContent("Palm size limit") {
+                HStack {
+                    Slider(value: $config.palmLimit, in: 1.2...3, step: 0.1)
+                    Text(String(format: "%.1f×", config.palmLimit)).monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+            }
+            LabeledContent("Last touch") { readout }
+            Button("Reset Palm Rejection") {
+                let d = Config()
+                config.typingPause = d.typingPause; config.palmLimit = d.palmLimit; config.holdDelay = d.holdDelay
+            }
+        } header: { Text("Palm rejection") } footer: {
+            Text("Rest your palm on the pad the way you do when typing: if Last touch shows Palm, it's ignored. Lower the limit if palms still get through; raise it if your fingers get ignored. Touches also stop counting the moment you press a key, and a longer Press and hold delay keeps a resting palm from holding a corner.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var readout: some View {
+        if let finger = live.finger, finger > 0 {
+            let size = live.size ?? 0
+            let palm = size > finger * config.palmLimit
+            HStack(spacing: 6) {
+                if live.size != nil {
+                    Text(String(format: "%.1f× your finger", size / finger)).monospacedDigit()
+                    Text(palm ? "Palm" : "Finger")
+                        .font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(palm ? Color.red.opacity(0.2) : Color.green.opacity(0.2)))
+                        .foregroundStyle(palm ? .red : .green)
+                } else {
+                    Text("Touch the trackpad").foregroundStyle(.secondary)
+                }
+            }
+        } else {
+            Text("Learning your finger size: slide the volume a few times").foregroundStyle(.secondary)
+        }
     }
 }

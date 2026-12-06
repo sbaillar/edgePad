@@ -74,7 +74,7 @@ using the trackpad, so pointing, scrolling and dragging near the edges behave as
 
 | Tab | What you set |
 |---|---|
-| **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. |
+| **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. **Palm rejection**: how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout of your last touch, and the press-and-hold delay. |
 | **Edges** | What each side edge controls: volume of the current output, volume of one device (e.g. always the headphones), display brightness, keyboard backlight, or a custom control. Volume steps of 1, 2, 5 or 10%. |
 | **Strips & Corners** | The bottom and top strips (swipe left, swipe right, tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude** and **ChatGPT corner** set-ups. |
 | **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
@@ -175,8 +175,8 @@ EdgePad reopens.
   Accessibility is granted (Settings → General). If you set a modifier key on the Zones tab,
   it must be held.
 - **An edge stops responding**: lift your finger and touch again. Gestures don't start while
-  another finger or your palm is on the pad, within half a second of typing (a second for the
-  strips and corners), or if your finger rests 0.8 s before sliding. To see exactly why a touch was ignored:
+  another finger or your palm is on the pad, within a second of typing (Zones → **Palm
+  rejection**), or if your finger rests 0.8 s before sliding. To see exactly why a touch was ignored:
 
   ```bash
   log stream --level debug --predicate 'subsystem == "casa.baillargeon.edgepad"'
@@ -185,6 +185,11 @@ EdgePad reopens.
   Each ignored or interrupted edge touch prints a reason, e.g. `ignored right: trackpad in
   use 0.12s ago` or `end right: second contact (2 on the pad)`. Update errors appear there
   too.
+- **Palms set things off while typing**: Zones → **Palm rejection**. Rest your palm the way
+  you do when typing and watch **Last touch**: lower the **Palm size limit** until it says
+  Palm, raise **Ignore the trackpad after typing** for longer pauses, and lengthen **Press
+  and hold after** if a resting palm holds a corner. Your finger size is learnt from volume
+  slides and media swipes, so make a few first.
 - **Brightness does nothing**: it only works on built-in displays.
 - **A Magic Trackpad isn't picked up**: menu → **Rescan Trackpads**. Connecting and
   disconnecting is normally noticed on its own.
@@ -296,10 +301,10 @@ trackpads and live touch positions for 5 s — handy for checking the touch read
   held (dragging, tap-to-drag, drag lock), within 0.4 s of other use (pointing, two-finger
   scrolling, a drag you're re-gripping), or when a second finger joins. A slide also waits
   80 ms before acting, so the first finger of a scroll can't nudge the volume.
-- Palms and resting thumbs: a touch within 0.5 s of typing (1 s in the strips and corners,
-  where a brush counts as a tap), one that rests 0.8 s without sliding, or one that grows
-  far larger than the fingers you've slid and swiped with (checked for the whole touch, as
-  a palm spreads after it lands; the learnt size is kept across restarts) is ignored.
+- Palms and resting thumbs: a touch that lands within the typing pause (1 s), sees a key
+  pressed while it's down, rests 0.8 s without sliding, or grows past the palm size limit
+  (1.6× the fingers you've slid and swiped with, checked for the whole touch, as a palm
+  spreads after it lands; the learnt size is kept across restarts) is ignored.
 - A Magic Trackpad that connects or disconnects is picked up on its own (IOKit
   notification, no polling); wake from sleep restarts the trackpads too.
 - A session event tap drops clicks/drags during a slide and the tap-to-click right after a

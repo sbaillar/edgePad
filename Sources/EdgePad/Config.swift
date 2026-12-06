@@ -114,6 +114,10 @@ struct Config: Codable, Equatable {
     var topWidth = 1.0                    // fraction of the top edge the strip covers, centred
     var cornerSize = 0.15
     var sensitivity = 1.0
+    // Palm rejection.
+    var typingPause = 1.0              // seconds after a key press before a touch can start a gesture
+    var palmLimit = 1.6                // a touch this many times your finger size is a palm
+    var holdDelay = 0.5                // seconds of keeping still before press and hold fires
     var bottomQuarterOnly = false
     var requireModifier: String? = nil
     var haptics = true                 // volume / brightness steps
@@ -171,6 +175,9 @@ struct Config: Codable, Equatable {
         topWidth = min(max(get(.topWidth, d.topWidth), Config.widthRange.lowerBound), 1)
         cornerSize = Config.clampZone(get(.cornerSize, d.cornerSize))
         sensitivity = min(max(get(.sensitivity, d.sensitivity), 0.25), 4)
+        typingPause = min(max(get(.typingPause, d.typingPause), 0.25), 3)
+        palmLimit = min(max(get(.palmLimit, d.palmLimit), 1.2), 3)
+        holdDelay = min(max(get(.holdDelay, d.holdDelay), 0.35), 1.5)
         bottomQuarterOnly = get(.bottomQuarterOnly, d.bottomQuarterOnly)
         requireModifier = get(.requireModifier, d.requireModifier)
         haptics = get(.haptics, d.haptics)

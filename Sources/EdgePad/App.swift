@@ -196,9 +196,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var liveWanted = false
     private func setLive(_ on: Bool) {
         let feed = on && settingsWindow?.isMiniaturized == false
-        engine.onLiveTouch = feed ? { [weak model] point, aspect in
+        engine.onLiveTouch = feed ? { [weak model] point, aspect, size, finger in
             model?.live.touch = point
             model?.live.aspect = aspect
+            if let size { model?.live.size = size }
+            model?.live.finger = finger
         } : nil
         if !feed { model.live.touch = nil }
     }
