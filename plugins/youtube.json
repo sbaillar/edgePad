@@ -1,0 +1,80 @@
+{
+  "id": "youtube",
+  "name": "YouTube",
+  "category": "Media",
+  "symbol": "play.rectangle.fill",
+  "actions": [
+    {
+      "id": "forward",
+      "name": "Forward 10 s",
+      "symbol": "goforward.10",
+      "keys": "l"
+    },
+    {
+      "id": "back",
+      "name": "Back 10 s",
+      "symbol": "gobackward.10",
+      "keys": "j"
+    },
+    {
+      "id": "forward5",
+      "name": "Forward 5 s",
+      "symbol": "goforward.5",
+      "keys": "right"
+    },
+    {
+      "id": "back5",
+      "name": "Back 5 s",
+      "symbol": "gobackward.5",
+      "keys": "left"
+    },
+    {
+      "id": "playPause",
+      "name": "Play / Pause",
+      "symbol": "playpause.fill",
+      "keys": "k"
+    },
+    {
+      "id": "next",
+      "name": "Next Video",
+      "symbol": "forward.end.fill",
+      "keys": "shift+n"
+    },
+    {
+      "id": "previous",
+      "name": "Previous Video",
+      "symbol": "backward.end.fill",
+      "keys": "shift+p"
+    },
+    {
+      "id": "fullScreen",
+      "name": "Full Screen",
+      "symbol": "arrow.up.left.and.arrow.down.right",
+      "keys": "f"
+    },
+    {
+      "id": "mute",
+      "name": "Mute",
+      "symbol": "speaker.slash.fill",
+      "keys": "m"
+    },
+    {
+      "id": "captions",
+      "name": "Captions",
+      "symbol": "captions.bubble",
+      "keys": "c"
+    },
+    {
+      "id": "faster",
+      "name": "Faster",
+      "symbol": "hare.fill",
+      "keys": "shift+."
+    },
+    {
+      "id": "slower",
+      "name": "Slower",
+      "symbol": "tortoise.fill",
+      "keys": "shift+,"
+    }
+  ]
+}

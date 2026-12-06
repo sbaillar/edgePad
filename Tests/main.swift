@@ -57,6 +57,7 @@ import AppKit
         stripSlide(base)
         profiles(base)
         configFile()
+        websites(base)
         activity(base)
 
         try? FileManager.default.removeItem(at: out)
@@ -132,6 +133,24 @@ import AppKit
         pad.tap(0.5, 0.05)
         wait(0.5)
         check(fired() == ["video"], "engine runs the app's gesture")
+    }
+
+    static func websites(_ base: Config) {
+        check(AppProfile.siteName("https://www.youtube.com/watch?v=x") == "youtube.com", "address to site name")
+        check(AppProfile.siteName("  YouTube.com ") == "youtube.com", "typed site name")
+        check(AppProfile.siteName("not a site") == nil, "rejects a non-address")
+        var c = base
+        var yt = AppProfile(bundleID: AppProfile.sitePrefix + "youtube.com", name: "youtube.com")
+        yt.actions["swipeRight"] = note("skip")
+        c.profiles = [yt]
+        check(c.siteProfile(host: "www.youtube.com")?.site == "youtube.com", "subdomain matches its site")
+        check(c.siteProfile(host: "notyoutube.com") == nil, "a different site doesn't match")
+        check(c.profile(for: "com.google.Chrome") == nil, "a site isn't an app")
+        check(WebContext.isBrowser("com.google.Chrome") && !WebContext.isBrowser("com.apple.Music"), "knows browsers")
+        let (_, pad) = fresh(c.applying(c.siteProfile(host: "m.youtube.com")!))
+        pad.swipe(y: 0.05, from: 0.4, by: 0.12)
+        wait(0.5)
+        check(fired() == ["skip"], "swipe runs the website's gesture (\(fired()))")
     }
 
     static func configFile() {

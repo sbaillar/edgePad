@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Overlay.shared.onShownChange = { [weak self] _ in self?.setLive() }
         Overlay.shared.openSettings = { [weak self] in self?.openSettings() }
         Overlay.shared.attach(model)
+        WebContext.shared.onChange = { [weak self] in self?.applyConfig() }
         setLive()
         // Per-app gestures and pausing follow the app in front (and full screen, a Space change).
         let wsnc = NSWorkspace.shared.notificationCenter
@@ -149,6 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let front = NSWorkspace.shared.frontmostApplication
         var cfg = model.config
         if let p = cfg.profile(for: front?.bundleIdentifier) { cfg = cfg.applying(p) }
+        WebContext.shared.watch(front, sites: model.config.sites)          // a browser: which website
+        if WebContext.isBrowser(front?.bundleIdentifier), let p = model.config.siteProfile(host: WebContext.shared.host) {
+            cfg = cfg.applying(p)
+        }
         if cfg.pauseFullScreen, cfg.enabled, let pid = front?.processIdentifier, Self.isFullScreen(pid) { cfg.enabled = false }
         engine.config = cfg
         if model.effective != cfg { model.effective = cfg }

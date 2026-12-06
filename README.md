@@ -28,7 +28,8 @@ or made in the built-in editor.
   media controls, and plugins and other actions, with a strength from 1 to 10 (EdgePad
   drives the trackpad's haptic motor directly, so it can click harder than macOS's own).
 - **⌃⌥⌘P** pauses or resumes all gestures (also in the menu); optionally pauses in full-screen apps.
-- **Per-app gestures**: any gesture can do something else while a given app is in front.
+- **Per-app and per-website gestures**: any gesture can do something else while a given app
+  is in front, or while the browser shows a given website (e.g. skip 10 s on YouTube).
 - **Overlay**: a resizable glass window, on the desktop like a widget or floating above
   windows, showing your zones, your finger and what last ran.
 
@@ -81,7 +82,7 @@ using the trackpad, so pointing, scrolling and dragging near the edges behave as
 | **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. **Palm rejection**: how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout of your last touch, and the press-and-hold delay. **Recent gestures**: the last 30 things EdgePad ran, and touches it ignored as palms or typing, each with the zone and touch size. |
 | **Edges** | What each side edge controls: volume of the current output, volume of one device (e.g. always the headphones), display brightness, keyboard backlight, or a custom control. Volume steps of 1, 2, 5 or 10%. |
 | **Strips & Corners** | The bottom and top strips (swipe left, swipe right, or slide to step through something; tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude** and **ChatGPT corner** set-ups. |
-| **Apps** | Gestures for one app (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
+| **Apps** | Gestures for one app or website (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
 | **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
 | **General** | On/off (⌃⌥⌘P), haptic feedback by kind and its strength (1–10), the **overlay**, open at login, automatic updates and **Check Now**, Accessibility status, **Export…** / **Import…** settings. |
 
@@ -166,13 +167,21 @@ Corners) to any side-edge control instead, and sliding steps through it like the
 do: right is up, left is down. **Browser Tabs** fills in ⌃⇥ / ⌃⇧⇥, so sliding along the top
 strip moves through tabs; volume, brightness, Shortcuts and commands work too.
 
-### Gestures for one app
+### Gestures for one app or website
 
 Settings → **Apps** → **Add App…**, then **Change a Gesture in…** and pick a slot (e.g.
 "Bottom strip: tap"). While that app is in front its gestures replace your usual ones and
 everything else stays the same; the minus button puts the usual one back. Switch on **Pause
 all gestures** for apps where you never want them (games, drawing apps). The overlay shows the
 gestures in effect for the app in front.
+
+**Add Website…** does the same for a site in the browser (Safari, Chrome, Arc, Brave, Edge,
+Vivaldi, Opera, Firefox), including its subdomains. **YouTube** sets it up in one go: on
+YouTube the bottom strip's swipes skip 10 seconds forward and back and a tap plays or pauses
+(the YouTube plugin, installed with it, also has 5-second skips, next video, speed and
+captions). EdgePad checks the front tab's address when the window's title changes; macOS asks
+once per browser to let it. Firefox has no way to ask, so there the site's name is matched in
+the window title. YouTube's keys go to the page, so they type instead if a text box has focus.
 
 ### Overlay
 
@@ -248,6 +257,7 @@ menu, e.g. **Teams → Mute / Unmute**; **Remove** takes one out of the menus ag
 | Meetings | Slack | Huddle Mute ⌘⇧Space · Leave Huddle ⌘⇧H |
 | Meetings | Google Meet | Mute ⌘D · Camera ⌘E · Raise Hand ⌃⌘H (browser in front) |
 | Media | Spotify | Play/Pause · Next · Previous · Volume · Like |
+| Media | YouTube | Forward/Back 10 s (L/J) · Forward/Back 5 s (→/←) · Play/Pause (K) · Next/Previous Video · Full Screen · Mute · Captions · Faster/Slower (browser in front) |
 | Media | Apple Music | Play/Pause · Next · Previous · Volume · Go to Current Song ⌘L · Mini Player ⌥⌘M |
 | Home | Home Assistant | Toggle / On / Off a device · Scene · Script · any service |
 | System | System | Lock Screen · Display Off · Lock and Display Off · Sleep · Screen Saver · Dark Mode · Window: Left/Right/Top/Bottom Half · Fill · Center · Next Display |

@@ -82,6 +82,14 @@
       "file": "apple-music.json"
     },
     {
+      "id": "youtube",
+      "name": "YouTube",
+      "category": "Media",
+      "symbol": "play.rectangle.fill",
+      "summary": "Skip 10 s or 5 s, play/pause, next video, speed, captions \u2014 sent to the browser in front",
+      "file": "youtube.json"
+    },
+    {
       "id": "browser",
       "name": "Browser",
       "category": "Apps",

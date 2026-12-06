@@ -16,13 +16,18 @@ struct AppsTab: View {
             }
             Section {
                 HStack {
-                    Text(model.config.profiles.isEmpty ? "No apps yet" : "\(model.config.profiles.count) app\(model.config.profiles.count == 1 ? "" : "s")")
+                    Text(model.config.profiles.isEmpty ? "None yet" : "\(model.config.profiles.count) set up")
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Add App…") { addApp() }
+                    Menu("Add Website…") {
+                        Button("YouTube: skip and play with the bottom strip") { addYouTube() }
+                        Button("Other Website…") { addSite() }
+                    }
+                    .fixedSize()
                 }
-            } header: { Text("Gestures for one app") } footer: {
-                Text("While the app is in front, the gestures you set for it replace your usual ones; everything else stays the same. E.g. the bottom strip skips 10 seconds in a video player, or a corner mutes in a meeting app.")
+            } header: { Text("Gestures for one app or website") } footer: {
+                Text("While the app is in front, or a browser shows the website, the gestures you set for it replace your usual ones; everything else stays the same. E.g. the bottom strip skips 10 seconds on YouTube, or a corner mutes in a meeting app. Websites work in Safari, Chrome, Arc, Brave, Edge and Firefox; macOS asks once to let EdgePad see the browser's address.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(model.config.profiles) { p in
@@ -30,6 +35,35 @@ struct AppsTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func addSite(_ name: String? = nil) {
+        var site = name
+        if site == nil {
+            let a = NSAlert()
+            a.messageText = "Gestures for a website"
+            a.informativeText = "Type the website's address, e.g. youtube.com. Its subdomains count too."
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+            field.placeholderString = "youtube.com"
+            a.accessoryView = field
+            a.addButton(withTitle: "Add"); a.addButton(withTitle: "Cancel")
+            a.window.initialFirstResponder = field
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            site = AppProfile.siteName(field.stringValue)
+        }
+        guard let site, model.config.profile(for: AppProfile.sitePrefix + site) == nil else { return }
+        model.config.profiles.append(AppProfile(bundleID: AppProfile.sitePrefix + site, name: site))
+    }
+
+    /// YouTube with the bottom strip: swipe right / left skips 10 s, tap plays or pauses.
+    private func addYouTube() {
+        if !Plugins.isInstalled("youtube") { Catalog.installBundled("youtube") }
+        let id = AppProfile.sitePrefix + "youtube.com"
+        if model.config.profile(for: id) == nil { addSite("youtube.com") }
+        guard let i = model.config.profiles.firstIndex(where: { $0.bundleID == id }) else { return }
+        model.config.profiles[i].actions["swipeRight"] = Action(type: .plugin, value: "youtube/forward")
+        model.config.profiles[i].actions["swipeLeft"] = Action(type: .plugin, value: "youtube/back")
+        model.config.profiles[i].actions["tap"] = Action(type: .plugin, value: "youtube/playPause")
     }
 
     private func addApp() {
@@ -73,7 +107,8 @@ private struct ProfileSection: View {
                 }
             } header: {
                 HStack {
-                    if let icon = icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
+                    if p.site != nil { Image(systemName: "globe").frame(width: 18, height: 18) }
+                    else if let icon = icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
                     Text(p.name)
                     Spacer()
                     Button("Remove") { model.config.profiles.removeAll { $0.bundleID == bundleID } }
