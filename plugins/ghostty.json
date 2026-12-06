@@ -1,0 +1,60 @@
+{
+  "id": "ghostty",
+  "name": "Ghostty",
+  "category": "Apps",
+  "symbol": "terminal.fill",
+  "apps": [
+    "com.mitchellh.ghostty"
+  ],
+  "restoreApp": false,
+  "actions": [
+    {
+      "id": "newTab",
+      "name": "New Tab",
+      "symbol": "plus.square",
+      "keys": "cmd+t"
+    },
+    {
+      "id": "newWindow",
+      "name": "New Window",
+      "symbol": "macwindow.badge.plus",
+      "keys": "cmd+n"
+    },
+    {
+      "id": "splitRight",
+      "name": "Split Right",
+      "symbol": "rectangle.split.2x1",
+      "keys": "cmd+d"
+    },
+    {
+      "id": "splitDown",
+      "name": "Split Down",
+      "symbol": "rectangle.split.1x2",
+      "keys": "cmd+shift+d"
+    },
+    {
+      "id": "nextTab",
+      "name": "Next Tab",
+      "symbol": "arrow.right.square",
+      "keys": "cmd+shift+]"
+    },
+    {
+      "id": "previousTab",
+      "name": "Previous Tab",
+      "symbol": "arrow.left.square",
+      "keys": "cmd+shift+["
+    },
+    {
+      "id": "clear",
+      "name": "Clear Screen",
+      "symbol": "clear",
+      "keys": "cmd+k"
+    },
+    {
+      "id": "close",
+      "name": "Close",
+      "symbol": "xmark.square",
+      "keys": "cmd+w"
+    }
+  ]
+}

@@ -22,7 +22,7 @@
       "name": "System",
       "category": "System",
       "symbol": "desktopcomputer",
-      "summary": "Lock screen, display off, sleep, screen saver, dark mode",
+      "summary": "Lock screen, display off, sleep, dark mode, move and tile windows",
       "module": true
     },
     {
@@ -104,6 +104,30 @@
       "symbol": "camera.viewfinder",
       "summary": "Area, window, whole screen, screenshot toolbar",
       "file": "screenshots.json"
+    },
+    {
+      "id": "code-editors",
+      "name": "VS Code & Cursor",
+      "category": "Apps",
+      "symbol": "chevron.left.forwardslash.chevron.right",
+      "summary": "Command palette, terminal, sidebar, AI chat \u2014 Cursor, VS Code and Windsurf",
+      "file": "code-editors.json"
+    },
+    {
+      "id": "ghostty",
+      "name": "Ghostty",
+      "category": "Apps",
+      "symbol": "terminal.fill",
+      "summary": "Tabs, splits, clear",
+      "file": "ghostty.json"
+    },
+    {
+      "id": "finder",
+      "name": "Finder",
+      "category": "Apps",
+      "symbol": "folder.fill",
+      "summary": "New window, Downloads, Go to Folder, Quick Look, hidden files",
+      "file": "finder.json"
     }
   ]
 }

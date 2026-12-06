@@ -376,6 +376,13 @@ final class SystemPlugin: EdgePlugin {
         PluginAction(id: "sleep", name: "Sleep", symbol: "moon.zzz.fill"),
         PluginAction(id: "screenSaver", name: "Start Screen Saver", symbol: "sparkles.tv"),
         PluginAction(id: "darkMode", name: "Toggle Dark Mode", symbol: "circle.lefthalf.filled"),
+        PluginAction(id: "windowLeft", name: "Window: Left Half", symbol: "rectangle.lefthalf.filled"),
+        PluginAction(id: "windowRight", name: "Window: Right Half", symbol: "rectangle.righthalf.filled"),
+        PluginAction(id: "windowTop", name: "Window: Top Half", symbol: "rectangle.tophalf.filled"),
+        PluginAction(id: "windowBottom", name: "Window: Bottom Half", symbol: "rectangle.bottomhalf.filled"),
+        PluginAction(id: "windowFill", name: "Window: Fill Screen", symbol: "rectangle.fill"),
+        PluginAction(id: "windowCenter", name: "Window: Center", symbol: "rectangle.center.inset.filled"),
+        PluginAction(id: "windowNextDisplay", name: "Window: Next Display", symbol: "rectangle.on.rectangle"),
     ]
 
     @MainActor func run(_ action: String, _ params: [String: String]) async throws -> String? {
@@ -398,6 +405,13 @@ final class SystemPlugin: EdgePlugin {
             NSAppleScript(source: "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode")?
                 .executeAndReturnError(&err)
             if let err { throw PluginError(err[NSAppleScript.errorMessage] as? String ?? "Couldn't change the appearance") }
+        case "windowLeft": try WindowMover.move(.left)
+        case "windowRight": try WindowMover.move(.right)
+        case "windowTop": try WindowMover.move(.top)
+        case "windowBottom": try WindowMover.move(.bottom)
+        case "windowFill": try WindowMover.move(.fill)
+        case "windowCenter": try WindowMover.move(.center)
+        case "windowNextDisplay": try WindowMover.move(.nextDisplay)
         default:
             throw PluginError("Unknown action")
         }

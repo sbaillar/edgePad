@@ -17,6 +17,8 @@ private struct LiveDiagram: View {
 
 final class SettingsModel: ObservableObject {
     @Published var config: Config { didSet { if config != oldValue { onChange?(config) } } }
+    /// What's in effect right now: `config` with the front app's gestures, or paused.
+    @Published var effective = Config()
     /// The live finger for the Zones diagram: its own object, so 30 updates a second redraw
     /// only the diagram, not every tab.
     let live = LiveTouch()
@@ -29,7 +31,7 @@ final class SettingsModel: ObservableObject {
     @Published var openAtLogin = SMAppService.mainApp.status == .enabled
     var onChange: ((Config) -> Void)?
 
-    init(config: Config) { self.config = config }
+    init(config: Config) { self.config = config; effective = config }
 
     func refresh() {
         devices = Audio.outputDevices()
@@ -58,11 +60,12 @@ struct SettingsView: View {
             ZonesTab(model: model).tabItem { Label("Zones", systemImage: "rectangle.dashed") }.tag("zones")
             EdgesTab(model: model).tabItem { Label("Edges", systemImage: "arrow.up.and.down") }.tag("edges")
             StripTab(model: model).tabItem { Label("Strips & Corners", systemImage: "hand.tap") }.tag("strip")
+            AppsTab(model: model).tabItem { Label("Apps", systemImage: "app.badge") }.tag("apps")
             PluginsTab(model: model).tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
             GeneralTab(model: model).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
         }
         .padding(12)
-        .frame(width: 660, height: 640)
+        .frame(width: 700, height: 640)
         .onAppear { model.refresh() }
     }
 }
@@ -118,6 +121,7 @@ private struct ZonesTab: View {
                     }
                 }
                 PalmSection(config: $model.config, live: model.live)
+                RecentSection(activity: .shared)
             }
             .formStyle(.grouped)
         }
@@ -235,36 +239,8 @@ struct TrackpadDiagram: View {
                 hold.type != .none ? "Hold: " + describe(hold) : nil].compactMap { $0 }.joined(separator: "\n")
     }
 
-    /// What an action does, as specifically as fits: "Teams: Mute / Unmute", "⌘⇧4".
-    private func describe(_ a: Action) -> String {
-        switch a.type {
-        case .plugin: Plugins.title(a.value) ?? "Plugin (not installed)"
-        case .keys: a.value.map(Keys.pretty) ?? a.type.label
-        case .shortcut: a.value ?? a.type.label
-        case .app: a.value.map(appName) ?? a.type.label
-        case .url: a.value.flatMap { URL(string: $0)?.host } ?? a.type.label
-        case .pressRelease where a.params?["label"]?.isEmpty == false: a.params!["label"]!
-        case .pressRelease: "Keys " + (a.value.map(Keys.pretty) ?? "") + (a.params?["release"].map { " → " + Keys.pretty($0) } ?? "")
-        case .mute: a.deviceName.map { "Mute \($0)" } ?? a.type.label
-        default: a.type.label
-        }
-    }
-
-    private func appName(_ v: String) -> String {
-        let url = v.hasPrefix("/") ? URL(fileURLWithPath: v) : NSWorkspace.shared.urlForApplication(withBundleIdentifier: v)
-        return url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? v
-    }
-
-    private func short(_ c: SlideControl) -> String {
-        switch c.kind {
-        case .volume: "Volume"
-        case .deviceVolume: c.deviceName ?? "Device"
-        case .brightness: "Brightness"
-        case .keyboardBacklight: "Backlight"
-        case .keys, .shortcut, .shell: c.label?.isEmpty == false ? c.label! : "Custom"
-        case .none: ""
-        }
-    }
+    private func describe(_ a: Action) -> String { a.summary }
+    private func short(_ c: SlideControl) -> String { c.short }
 
     private func color(_ z: GestureEngine.Zone?) -> Color {
         switch z {
@@ -298,10 +274,14 @@ private struct EdgesTab: View {
 private struct SlideControlEditor: View {
     @Binding var control: SlideControl
     @ObservedObject var model: SettingsModel
+    /// A strip: slides left and right, and Nothing means "swipes" instead.
+    var horizontal = false
 
     var body: some View {
-        Picker("Controls", selection: $control.kind) {
-            ForEach(SlideControl.Kind.allCases) { Text($0.label).tag($0) }
+        Picker(horizontal ? "Sliding along it" : "Controls", selection: $control.kind) {
+            ForEach(SlideControl.Kind.allCases) {
+                Text(horizontal && $0 == .none ? "Swipes (one action each way)" : $0.label).tag($0)
+            }
         }
         if control.kind == .volume || control.kind == .deviceVolume {
             Picker("Step", selection: Binding(get: { control.stepPercent }, set: { control.step = $0 })) {
@@ -329,18 +309,21 @@ private struct SlideControlEditor: View {
             Text("Always adjusts this device, whatever the current output is.").font(.caption).foregroundStyle(.secondary)
         case .keys:
             TextField("Name on screen", text: $control.label.orEmpty, prompt: Text("e.g. Zoom"))
-            KeyRecorder(title: "Slide up", value: $control.up.orEmpty)
-            KeyRecorder(title: "Slide down", value: $control.down.orEmpty)
+            KeyRecorder(title: horizontal ? "Slide right" : "Slide up", value: $control.up.orEmpty)
+            KeyRecorder(title: horizontal ? "Slide left" : "Slide down", value: $control.down.orEmpty)
+            if horizontal {
+                Button("Browser Tabs (⌃⇥ / ⌃⇧⇥)") { control.label = "Tabs"; control.up = "ctrl+tab"; control.down = "ctrl+shift+tab" }
+            }
         case .shortcut:
             TextField("Name on screen", text: $control.label.orEmpty, prompt: Text("e.g. Lights"))
-            ShortcutPicker(title: "Slide up", value: $control.up.orEmpty, names: model.shortcuts)
-            ShortcutPicker(title: "Slide down", value: $control.down.orEmpty, names: model.shortcuts)
+            ShortcutPicker(title: horizontal ? "Slide right" : "Slide up", value: $control.up.orEmpty, names: model.shortcuts)
+            ShortcutPicker(title: horizontal ? "Slide left" : "Slide down", value: $control.down.orEmpty, names: model.shortcuts)
         case .shell:
             TextField("Name on screen", text: $control.label.orEmpty, prompt: Text("e.g. Spotify"))
-            TextField("Slide up", text: $control.up.orEmpty,
+            TextField(horizontal ? "Slide right" : "Slide up", text: $control.up.orEmpty,
                       prompt: Text("osascript -e 'tell application \"Spotify\" to set sound volume to (sound volume + 5)'"))
                 .font(.system(.body, design: .monospaced))
-            TextField("Slide down", text: $control.down.orEmpty,
+            TextField(horizontal ? "Slide left" : "Slide down", text: $control.down.orEmpty,
                       prompt: Text("osascript -e 'tell application \"Spotify\" to set sound volume to (sound volume - 5)'"))
                 .font(.system(.body, design: .monospaced))
             Text("Runs with zsh once per step. $EDGEPAD_DIRECTION is up or down; $EDGEPAD_FINE is 1 with Shift+Option.")
@@ -362,8 +345,11 @@ private struct StripTab: View {
             Section("Bottom strip") {
                 Toggle("Enabled", isOn: $model.config.mediaStrip)
                 if model.config.mediaStrip {
-                    ActionEditor(title: "Swipe left", action: $model.config.swipeLeft, model: model)
-                    ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
+                    SlideControlEditor(control: $model.config.bottomSlide, model: model, horizontal: true)
+                    if model.config.bottomSlide.kind == .none {
+                        ActionEditor(title: "Swipe left", action: $model.config.swipeLeft, model: model)
+                        ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
+                    }
                     ActionEditor(title: "Tap", action: $model.config.tap, model: model)
                     ActionEditor(title: "Press and hold", action: $model.config.bottomHold, model: model, hold: true)
                 }
@@ -371,8 +357,11 @@ private struct StripTab: View {
             Section("Top strip — between the corners") {
                 Toggle("Enabled", isOn: $model.config.topStrip)
                 if model.config.topStrip {
-                    ActionEditor(title: "Swipe left", action: $model.config.topSwipeLeft, model: model)
-                    ActionEditor(title: "Swipe right", action: $model.config.topSwipeRight, model: model)
+                    SlideControlEditor(control: $model.config.topSlide, model: model, horizontal: true)
+                    if model.config.topSlide.kind == .none {
+                        ActionEditor(title: "Swipe left", action: $model.config.topSwipeLeft, model: model)
+                        ActionEditor(title: "Swipe right", action: $model.config.topSwipeRight, model: model)
+                    }
                     ActionEditor(title: "Tap", action: $model.config.topTap, model: model)
                     ActionEditor(title: "Press and hold", action: $model.config.topHold, model: model, hold: true)
                 }
@@ -402,7 +391,7 @@ private struct StripTab: View {
                     Text(cornerTitle(name))
                 } footer: {
                     if name == "bottomRight" {
-                        Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts after 0.35 s of keeping still and ends when you lift. A corner with everything set to Nothing behaves like normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap; touches just after typing are ignored, so a resting palm won't set them off.")
+                        Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts once you've kept still for the Press and hold delay (Zones tab) and ends when you lift. A corner with everything set to Nothing behaves like normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap; touches just after typing are ignored, so a resting palm won't set them off.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -439,7 +428,7 @@ extension StripTab {
     }
 }
 
-private struct ActionEditor: View {
+struct ActionEditor: View {
     let title: String
     @Binding var action: Action
     @ObservedObject var model: SettingsModel
@@ -765,6 +754,7 @@ private struct GeneralTab: View {
                 Text("Force Touch trackpads only, and only felt while a finger is on the pad: drag the Strength slider with the trackpad to feel each level.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            OverlaySection(overlay: .shared)
             Section("Updates") {
                 Toggle("Install updates automatically", isOn: $model.config.autoUpdate)
                 UpdateRow(updater: Updater.shared)
@@ -783,6 +773,12 @@ private struct GeneralTab: View {
             Section("About") {
                 LabeledContent("Settings are saved to") {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Config.url]) }
+                }
+                LabeledContent("Back up or move to another Mac") {
+                    HStack {
+                        Button("Export…") { SettingsFile.export(model.config) }
+                        Button("Import…") { if let c = SettingsFile.importConfig() { model.config = c } }
+                    }
                 }
             }
             Section {
@@ -859,5 +855,110 @@ private struct PalmSection: View {
         } else {
             Text("Learning your finger size: slide the volume a few times").foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Show the overlay, where, and how see-through.
+private struct OverlaySection: View {
+    @ObservedObject var overlay: Overlay
+    var body: some View {
+        Section {
+            Toggle("Show the overlay", isOn: $overlay.shown)
+            if overlay.shown {
+                Picker("Place it", selection: $overlay.placement) {
+                    ForEach(Overlay.Placement.allCases) { Text($0.label).tag($0) }
+                }
+                LabeledContent("Opacity") {
+                    HStack {
+                        Slider(value: $overlay.opacity, in: 0.3...1)
+                        Text("\(Int(overlay.opacity * 100))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                }
+                Toggle("Show recent gestures", isOn: $overlay.showRecent)
+            }
+        } header: { Text("Overlay") } footer: {
+            Text("A glass window with your zones, your finger on the pad, and what last ran, so Settings don't need to stay open. Drag it to move it, drag an edge to resize it; right-click it for options. Also in the menu bar menu.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The last gestures EdgePad ran, and touches it ignored as palms or typing.
+private struct RecentSection: View {
+    @ObservedObject var activity: Activity
+    @AppStorage("recentShowIgnored") private var showIgnored = true
+
+    var body: some View {
+        let entries = activity.entries.filter { showIgnored || !$0.ignored }
+        Section {
+            if entries.isEmpty {
+                Text("Nothing yet. Gestures show here as you make them.").foregroundStyle(.secondary)
+            }
+            ForEach(entries) { e in
+                HStack(spacing: 8) {
+                    Image(systemName: e.ignored ? "hand.raised.slash" : "checkmark.circle.fill")
+                        .foregroundStyle(e.ignored ? Color.orange : .green)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(e.zone) · \(e.gesture)").font(.callout)
+                        Text(e.what).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    if let r = e.ratio {
+                        Text(String(format: "%.1f×", r)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            .help("Touch size compared with your finger")
+                    }
+                    Text(e.time, format: .dateTime.hour().minute().second()).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Toggle("Show ignored touches", isOn: $showIgnored)
+                Spacer()
+                Button("Clear") { activity.clear() }.disabled(activity.entries.isEmpty)
+            }
+        } header: { Text("Recent gestures") } footer: {
+            Text("If something goes off by itself, it's listed here with the zone and how big the touch was. An ignored touch at a size near the palm limit means the limit is about right; a palm that ran something means it could go lower.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Settings to and from a file.
+enum SettingsFile {
+    static func export(_ config: Config) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "EdgePad Settings.json"
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do { try enc.encode(config).write(to: url, options: .atomic) }
+        catch { alert("Couldn't export the settings", "\(error.localizedDescription)") }
+    }
+
+    /// Reads a settings file; plugins it uses that come with EdgePad are installed too.
+    static func importConfig() -> Config? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        do {
+            let c = try JSONDecoder().decode(Config.self, from: Data(contentsOf: url))
+            let used = Config.slots.map { c[keyPath: $0.path] } + c.profiles.flatMap { $0.actions.values }
+            let ids = Set(used.compactMap { a in a.type == .plugin ? a.value?.split(separator: "/").first.map(String.init) : nil })
+            var missing: [String] = []
+            for id in ids where !Plugins.modules.contains(where: { $0.id == id }) && !Plugins.isInstalled(id) {
+                Catalog.installBundled(id)
+                if !Plugins.isInstalled(id) { missing.append(id) }
+            }
+            if !missing.isEmpty {
+                alert("Some plugins aren't installed", "These settings use plugins this Mac doesn't have: \(missing.joined(separator: ", ")). Gestures that use them do nothing until you add them.")
+            }
+            return c
+        } catch {
+            alert("Couldn't import the settings", "That file isn't an EdgePad settings file (\(error.localizedDescription)).")
+            return nil
+        }
+    }
+
+    private static func alert(_ title: String, _ text: String) {
+        let a = NSAlert(); a.messageText = title; a.informativeText = text; a.runModal()
     }
 }

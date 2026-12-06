@@ -16,12 +16,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        engine.config = model.config
-        model.onChange = { [engine, weak self] cfg in
-            engine.config = cfg
+        applyConfig()
+        model.onChange = { [weak self] cfg in
+            self?.applyConfig()
             self?.scheduleSave(cfg)
         }
-        model.onLiveActive = { [weak self] on in self?.liveWanted = on; self?.setLive(on) }
+        model.onLiveActive = { [weak self] on in self?.liveWanted = on; self?.setLive() }
+        Overlay.shared.onShownChange = { [weak self] _ in self?.setLive() }
+        Overlay.shared.openSettings = { [weak self] in self?.openSettings() }
+        Overlay.shared.attach(model)
+        setLive()
+        // Per-app gestures and pausing follow the app in front (and full screen, a Space change).
+        let wsnc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            wsnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.applyConfig()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.applyConfig() }   // full screen settles late
+            }
+        }
         EventTap.engine = engine
         Updater.shared.automatic = { [model] in model.config.autoUpdate }
         Updater.shared.willRestart = { [weak self] in
@@ -114,6 +126,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         on.state = model.config.enabled ? .on : .off
         menu.addItem(on)
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
+        let overlay = item("Show Overlay", #selector(toggleOverlay))
+        overlay.state = Overlay.shared.shown ? .on : .off
+        menu.addItem(overlay)
         menu.addItem(.separator())
         menu.addItem(item("Rescan Trackpads", #selector(rescan)))
         menu.addItem(item("Check for Updates…", #selector(checkUpdates)))
@@ -124,6 +139,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
         i.target = action == #selector(NSApplication.terminate(_:)) ? NSApp : self
         return i
+    }
+
+    @objc private func toggleOverlay() { Overlay.shared.shown.toggle() }
+
+    /// What the engine runs: your settings, with the app in front's gestures in place (or
+    /// paused for it), and paused in full screen if that's switched on.
+    private func applyConfig() {
+        let front = NSWorkspace.shared.frontmostApplication
+        var cfg = model.config
+        if let p = cfg.profile(for: front?.bundleIdentifier) { cfg = cfg.applying(p) }
+        if cfg.pauseFullScreen, cfg.enabled, let pid = front?.processIdentifier, Self.isFullScreen(pid) { cfg.enabled = false }
+        engine.config = cfg
+        if model.effective != cfg { model.effective = cfg }
+    }
+
+    /// Whether the app has a window covering a whole display (full screen, or a game).
+    static func isFullScreen(_ pid: pid_t) -> Bool {
+        guard pid != getpid(),
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return false }
+        let displays = NSScreen.screens.compactMap { s -> CGRect? in
+            (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayBounds($0) }
+        }
+        return list.contains { w in
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid, (w[kCGWindowLayer as String] as? Int) == 0,
+                  let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b) else { return false }
+            return displays.contains { $0 == r }
+        }
     }
 
     @objc private func checkUpdates() { Updater.shared.check(manual: true) }
@@ -194,8 +238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// The live finger position for the Zones diagram, only while it's on screen.
     private var liveWanted = false
-    private func setLive(_ on: Bool) {
-        let feed = on && settingsWindow?.isMiniaturized == false
+    private func setLive() {
+        let feed = (liveWanted && settingsWindow?.isMiniaturized == false) || Overlay.shared.shown
         engine.onLiveTouch = feed ? { [weak model] point, aspect, size, finger in
             model?.live.touch = point
             model?.live.aspect = aspect
@@ -205,12 +249,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !feed { model.live.touch = nil }
     }
 
-    func windowDidMiniaturize(_ notification: Notification) { setLive(false) }
-    func windowDidDeminiaturize(_ notification: Notification) { setLive(liveWanted) }
+    func windowDidMiniaturize(_ notification: Notification) { setLive() }
+    func windowDidDeminiaturize(_ notification: Notification) { setLive() }
 
     func windowWillClose(_ notification: Notification) {
         liveWanted = false
-        setLive(false)
+        setLive()
         DispatchQueue.main.async { self.settingsWindow = nil }   // free the window and its views
     }
 }

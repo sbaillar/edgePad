@@ -1,0 +1,16 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gesture tests
+        run: scripts/test.sh
+      - name: Build
+        run: swift build -c release
+      - name: Plugin catalog is valid JSON
+        run: for f in plugins/*.json; do python3 -m json.tool "$f" >/dev/null || { echo "bad $f"; exit 1; }; done

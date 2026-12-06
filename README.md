@@ -8,8 +8,8 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 |---|---|---|
 | Right edge | slide up/down | volume (1/2/5/10% steps + on-screen indicator) |
 | Left edge | slide up/down | display brightness (built-in screens only) |
-| Bottom strip | swipe left/right · tap · press and hold | previous/next track · play/pause · your action |
-| Top strip (off by default) | swipe left/right · tap · press and hold | your actions |
+| Bottom strip | swipe left/right (or slide to step) · tap · press and hold | previous/next track · play/pause · your action |
+| Top strip (off by default) | swipe left/right (or slide to step) · tap · press and hold | your actions |
 | Corners (all four) | tap · double-tap · press and hold | your actions (top left: mute) |
 | Anywhere | 3- or 4-finger tap · double-tap | your actions |
 
@@ -17,7 +17,8 @@ Actions (see [Choosing an action](#choosing-an-action)): mute a microphone, medi
 shell command, **keys on press and release** (press-and-hold slots: e.g. start dictation in
 an app on press, send Return on lift, like a Stream Deck push-to-talk button), or a **plugin**
 installed from this repo's catalog (ChatGPT, Teams, Zoom, Slack, Google Meet, Spotify, Apple Music,
-Home Assistant, System, Windows & Desktop, Screenshots, Browser) or made in the built-in editor.
+Home Assistant, System, Windows & Desktop, Screenshots, Browser, VS Code & Cursor, Ghostty, Finder)
+or made in the built-in editor.
 
 - A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
   sideways move on a side edge, or a physical click give the touch back to macOS.
@@ -26,7 +27,10 @@ Home Assistant, System, Windows & Desktop, Screenshots, Browser) or made in the 
 - Haptic feedback on Force Touch trackpads, chosen separately for volume/brightness steps,
   media controls, and plugins and other actions, with a strength from 1 to 10 (EdgePad
   drives the trackpad's haptic motor directly, so it can click harder than macOS's own).
-- **⌃⌥⌘P** pauses or resumes all gestures (also in the menu).
+- **⌃⌥⌘P** pauses or resumes all gestures (also in the menu); optionally pauses in full-screen apps.
+- **Per-app gestures**: any gesture can do something else while a given app is in front.
+- **Overlay**: a resizable glass window, on the desktop like a widget or floating above
+  windows, showing your zones, your finger and what last ran.
 
 ## Screenshots
 
@@ -74,11 +78,12 @@ using the trackpad, so pointing, scrolling and dragging near the edges behave as
 
 | Tab | What you set |
 |---|---|
-| **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. **Palm rejection**: how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout of your last touch, and the press-and-hold delay. |
+| **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. **Palm rejection**: how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout of your last touch, and the press-and-hold delay. **Recent gestures**: the last 30 things EdgePad ran, and touches it ignored as palms or typing, each with the zone and touch size. |
 | **Edges** | What each side edge controls: volume of the current output, volume of one device (e.g. always the headphones), display brightness, keyboard backlight, or a custom control. Volume steps of 1, 2, 5 or 10%. |
-| **Strips & Corners** | The bottom and top strips (swipe left, swipe right, tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude** and **ChatGPT corner** set-ups. |
+| **Strips & Corners** | The bottom and top strips (swipe left, swipe right, or slide to step through something; tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude** and **ChatGPT corner** set-ups. |
+| **Apps** | Gestures for one app (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
 | **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
-| **General** | On/off (⌃⌥⌘P), haptic feedback by kind and its strength (1–10), open at login, automatic updates and **Check Now**, Accessibility status. |
+| **General** | On/off (⌃⌥⌘P), haptic feedback by kind and its strength (1–10), the **overlay**, open at login, automatic updates and **Check Now**, Accessibility status, **Export…** / **Import…** settings. |
 
 ### Choosing an action
 
@@ -154,10 +159,39 @@ drives the trackpad's haptic motor directly, so it can click harder than macOS's
 feedback. You only feel it while a finger is on the pad: drag the Strength slider with the
 trackpad to feel each level.
 
+### Sliding along a strip
+
+A strip normally has one action for a swipe each way. Set **Sliding along it** (Strips &
+Corners) to any side-edge control instead, and sliding steps through it like the side edges
+do: right is up, left is down. **Browser Tabs** fills in ⌃⇥ / ⌃⇧⇥, so sliding along the top
+strip moves through tabs; volume, brightness, Shortcuts and commands work too.
+
+### Gestures for one app
+
+Settings → **Apps** → **Add App…**, then **Change a Gesture in…** and pick a slot (e.g.
+"Bottom strip: tap"). While that app is in front its gestures replace your usual ones and
+everything else stays the same; the minus button puts the usual one back. Switch on **Pause
+all gestures** for apps where you never want them (games, drawing apps). The overlay shows the
+gestures in effect for the app in front.
+
+### Overlay
+
+Menu bar → **Show Overlay** (or General → **Overlay**) opens a small glass window with your
+zones as they are right now, a dot where your finger is, a Finger / Palm tag for the touch,
+and the last three gestures. Drag it anywhere, drag an edge to resize it; right-click it to
+put it **On the desktop** (under your windows, on every Space, like a widget) or **Above other
+windows**, or to hide the recent gestures. General sets its opacity.
+
 ### Pausing
 
 **⌃⌥⌘P** pauses or resumes every gesture (also **Gestures On** in the menu and **Gestures on** under General), with an
-on-screen notice. Handy for games or drawing apps.
+on-screen notice. Apps → **Pause gestures while an app is full screen** does it by itself
+for games, presentations and videos.
+
+### Backing up settings
+
+General → **Export…** saves your settings (zones, actions, per-app gestures) to a file;
+**Import…** on another Mac loads them and installs any catalog plugins they use.
 
 ### Updates
 
@@ -185,11 +219,13 @@ EdgePad reopens.
   Each ignored or interrupted edge touch prints a reason, e.g. `ignored right: trackpad in
   use 0.12s ago` or `end right: second contact (2 on the pad)`. Update errors appear there
   too.
+- **Something goes off by itself**: Zones → **Recent gestures** (or the overlay) lists what
+  ran, where, and how big the touch was compared with your finger.
 - **Palms set things off while typing**: Zones → **Palm rejection**. Rest your palm the way
   you do when typing and watch **Last touch**: lower the **Palm size limit** until it says
   Palm, raise **Ignore the trackpad after typing** for longer pauses, and lengthen **Press
-  and hold after** if a resting palm holds a corner. Your finger size is learnt from volume
-  slides and media swipes, so make a few first.
+  and hold after** if a resting palm holds a corner. Your finger size is learnt from slides,
+  swipes and taps, so make a few first.
 - **Brightness does nothing**: it only works on built-in displays.
 - **A Magic Trackpad isn't picked up**: menu → **Rescan Trackpads**. Connecting and
   disconnecting is normally noticed on its own.
@@ -214,10 +250,16 @@ menu, e.g. **Teams → Mute / Unmute**; **Remove** takes one out of the menus ag
 | Media | Spotify | Play/Pause · Next · Previous · Volume · Like |
 | Media | Apple Music | Play/Pause · Next · Previous · Volume · Go to Current Song ⌘L · Mini Player ⌥⌘M |
 | Home | Home Assistant | Toggle / On / Off a device · Scene · Script · any service |
-| System | System | Lock Screen · Display Off · Lock and Display Off · Sleep · Screen Saver · Dark Mode |
+| System | System | Lock Screen · Display Off · Lock and Display Off · Sleep · Screen Saver · Dark Mode · Window: Left/Right/Top/Bottom Half · Fill · Center · Next Display |
 | System | Windows & Desktop | Mission Control · App Windows · Desktop Left/Right · Full Screen · Minimize · Hide · Spotlight |
 | System | Screenshots | Area · Screen · Area to Clipboard · Toolbar |
 | Apps | Browser | New/Close/Reopen Tab · Next/Previous Tab · Back · Forward · Reload |
+| Apps | VS Code & Cursor | Command Palette ⌘⇧P · Go to File ⌘P · Terminal ⌃\` · Sidebar ⌘B · AI Chat ⌘L · AI Edit ⌘K · Save · Format · Next/Previous Tab (also Windsurf) |
+| Apps | Ghostty | New Tab · New Window · Split Right/Down · Next/Previous Tab · Clear · Close |
+| Apps | Finder | New Window/Tab · Downloads · Home · Desktop · Go to Folder · Quick Look · Show Hidden Files |
+
+The System plugin's window actions use Accessibility to move the front window, so they work
+on every supported macOS, not only where the system's own tiling shortcuts exist.
 
 Plugins with an app (Teams, Zoom, Slack, Spotify, Apple Music) bring it forward for a moment to receive
 the keys, then put your previous app back. These are the vendors' default shortcuts.
@@ -257,6 +299,7 @@ scripts/make-signing-identity.sh                 # once: a stable "EdgePad Dev" 
 scripts/secure-signing-key.sh                    # once: move it to its own auto-locking keychain
 ./build-app.sh                                   # → build/EdgePad.app (SIGN_ID=- for ad-hoc)
 cp -R build/EdgePad.app /Applications/ && open /Applications/EdgePad.app
+scripts/test.sh                                  # gesture tests (also run by CI and before each release)
 ```
 
 Releasing: `scripts/release.sh [patch|minor|major] "notes"` bumps `VERSION`, builds, makes the zip and DMG,

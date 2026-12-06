@@ -12,6 +12,8 @@ command -v uv >/dev/null || { echo "release: needs uv (brew install uv) for the 
 security find-identity -v -p codesigning | grep -q '"EdgePad Dev"' \
   || { echo "release: no \"EdgePad Dev\" identity (scripts/make-signing-identity.sh)" >&2; exit 1; }
 
+scripts/test.sh >/dev/null 2>&1 || { echo "release: tests fail (scripts/test.sh)" >&2; exit 1; }
+
 IFS=. read -r ma mi pa < VERSION
 case "$part" in
   major) ma=$((ma + 1)); mi=0; pa=0 ;;

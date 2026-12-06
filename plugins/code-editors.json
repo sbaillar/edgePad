@@ -1,0 +1,74 @@
+{
+  "id": "code-editors",
+  "name": "VS Code & Cursor",
+  "category": "Apps",
+  "symbol": "chevron.left.forwardslash.chevron.right",
+  "apps": [
+    "com.todesktop.230313mzl4w4u92",
+    "com.microsoft.VSCode",
+    "com.exafunction.windsurf"
+  ],
+  "restoreApp": false,
+  "actions": [
+    {
+      "id": "commandPalette",
+      "name": "Command Palette",
+      "symbol": "command",
+      "keys": "cmd+shift+p"
+    },
+    {
+      "id": "quickOpen",
+      "name": "Go to File",
+      "symbol": "doc.text.magnifyingglass",
+      "keys": "cmd+p"
+    },
+    {
+      "id": "terminal",
+      "name": "Toggle Terminal",
+      "symbol": "terminal",
+      "keys": "ctrl+`"
+    },
+    {
+      "id": "sidebar",
+      "name": "Toggle Sidebar",
+      "symbol": "sidebar.left",
+      "keys": "cmd+b"
+    },
+    {
+      "id": "aiChat",
+      "name": "AI Chat",
+      "symbol": "sparkles",
+      "keys": "cmd+l"
+    },
+    {
+      "id": "inlineEdit",
+      "name": "AI Edit Inline",
+      "symbol": "wand.and.stars",
+      "keys": "cmd+k"
+    },
+    {
+      "id": "save",
+      "name": "Save",
+      "symbol": "square.and.arrow.down",
+      "keys": "cmd+s"
+    },
+    {
+      "id": "format",
+      "name": "Format Document",
+      "symbol": "text.alignleft",
+      "keys": "shift+option+f"
+    },
+    {
+      "id": "nextEditor",
+      "name": "Next Tab",
+      "symbol": "arrow.right.square",
+      "keys": "ctrl+tab"
+    },
+    {
+      "id": "previousEditor",
+      "name": "Previous Tab",
+      "symbol": "arrow.left.square",
+      "keys": "ctrl+shift+tab"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "finder",
+  "name": "Finder",
+  "category": "Apps",
+  "symbol": "folder.fill",
+  "apps": [
+    "com.apple.finder"
+  ],
+  "restoreApp": false,
+  "actions": [
+    {
+      "id": "newWindow",
+      "name": "New Window",
+      "symbol": "macwindow.badge.plus",
+      "keys": "cmd+n"
+    },
+    {
+      "id": "newTab",
+      "name": "New Tab",
+      "symbol": "plus.square",
+      "keys": "cmd+t"
+    },
+    {
+      "id": "downloads",
+      "name": "Downloads",
+      "symbol": "arrow.down.circle",
+      "keys": "cmd+option+l"
+    },
+    {
+      "id": "home",
+      "name": "Home",
+      "symbol": "house",
+      "keys": "cmd+shift+h"
+    },
+    {
+      "id": "desktop",
+      "name": "Desktop",
+      "symbol": "menubar.dock.rectangle",
+      "keys": "cmd+shift+d"
+    },
+    {
+      "id": "goToFolder",
+      "name": "Go to Folder\u2026",
+      "symbol": "folder.badge.questionmark",
+      "keys": "cmd+shift+g"
+    },
+    {
+      "id": "quickLook",
+      "name": "Quick Look",
+      "symbol": "eye",
+      "keys": "space"
+    },
+    {
+      "id": "showHidden",
+      "name": "Show Hidden Files",
+      "symbol": "eye.slash",
+      "keys": "cmd+shift+."
+    }
+  ]
+}

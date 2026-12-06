@@ -101,6 +101,28 @@ struct SlideControl: Codable, Equatable {
 
     static let volume = SlideControl(kind: .volume)
     static let brightness = SlideControl(kind: .brightness)
+    static let off = SlideControl(kind: .none)
+}
+
+/// Gestures that do something else while one app is in front.
+struct AppProfile: Codable, Equatable, Identifiable {
+    var bundleID: String
+    var name: String
+    /// Gestures off entirely while this app is in front.
+    var pause = false
+    /// Replacement actions, by slot (`Config.slots` key).
+    var actions: [String: Action] = [:]
+    var id: String { bundleID }
+
+    init(bundleID: String, name: String) { self.bundleID = bundleID; self.name = name }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        bundleID = try c.decode(String.self, forKey: .bundleID)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? bundleID
+        pause = (try? c.decodeIfPresent(Bool.self, forKey: .pause)) ?? false
+        actions = (try? c.decodeIfPresent([String: Action].self, forKey: .actions)) ?? [:]
+    }
 }
 
 struct Config: Codable, Equatable {
@@ -158,6 +180,12 @@ struct Config: Codable, Equatable {
     var threeFingerDoubleTap = Action.none
     var fourFingerTap = Action.none
     var fourFingerDoubleTap = Action.none
+    // Sliding along a strip: Nothing keeps the swipes; anything else steps like a side edge.
+    var bottomSlide = SlideControl.off
+    var topSlide = SlideControl.off
+    // Per-app gestures and pausing.
+    var profiles: [AppProfile] = []
+    var pauseFullScreen = false
 
     init() {}
 
@@ -214,6 +242,36 @@ struct Config: Codable, Equatable {
         threeFingerDoubleTap = get(.threeFingerDoubleTap, d.threeFingerDoubleTap)
         fourFingerTap = get(.fourFingerTap, d.fourFingerTap)
         fourFingerDoubleTap = get(.fourFingerDoubleTap, d.fourFingerDoubleTap)
+        bottomSlide = get(.bottomSlide, d.bottomSlide)
+        topSlide = get(.topSlide, d.topSlide)
+        profiles = get(.profiles, d.profiles)
+        pauseFullScreen = get(.pauseFullScreen, d.pauseFullScreen)
+    }
+
+    /// Every action slot by name, with what it's called in Settings.
+    static let slots: [(key: String, title: String, path: WritableKeyPath<Config, Action>)] = [
+        ("swipeLeft", "Bottom strip: swipe left", \.swipeLeft), ("swipeRight", "Bottom strip: swipe right", \.swipeRight),
+        ("tap", "Bottom strip: tap", \.tap), ("bottomHold", "Bottom strip: press and hold", \.bottomHold),
+        ("topSwipeLeft", "Top strip: swipe left", \.topSwipeLeft), ("topSwipeRight", "Top strip: swipe right", \.topSwipeRight),
+        ("topTap", "Top strip: tap", \.topTap), ("topHold", "Top strip: press and hold", \.topHold),
+        ("topLeftTap", "Top left: tap", \.topLeftTap), ("topLeft", "Top left: double-tap", \.topLeft), ("topLeftHold", "Top left: press and hold", \.topLeftHold),
+        ("topRightTap", "Top right: tap", \.topRightTap), ("topRight", "Top right: double-tap", \.topRight), ("topRightHold", "Top right: press and hold", \.topRightHold),
+        ("bottomLeftTap", "Bottom left: tap", \.bottomLeftTap), ("bottomLeft", "Bottom left: double-tap", \.bottomLeft), ("bottomLeftHold", "Bottom left: press and hold", \.bottomLeftHold),
+        ("bottomRightTap", "Bottom right: tap", \.bottomRightTap), ("bottomRight", "Bottom right: double-tap", \.bottomRight), ("bottomRightHold", "Bottom right: press and hold", \.bottomRightHold),
+        ("threeFingerTap", "Three-finger tap", \.threeFingerTap), ("threeFingerDoubleTap", "Three-finger double-tap", \.threeFingerDoubleTap),
+        ("fourFingerTap", "Four-finger tap", \.fourFingerTap), ("fourFingerDoubleTap", "Four-finger double-tap", \.fourFingerDoubleTap),
+    ]
+
+    /// The config with an app's gestures in place of the usual ones (or paused).
+    func applying(_ p: AppProfile) -> Config {
+        var c = self
+        for s in Config.slots { if let a = p.actions[s.key] { c[keyPath: s.path] = a } }
+        if p.pause { c.enabled = false }
+        return c
+    }
+
+    func profile(for bundleID: String?) -> AppProfile? {
+        bundleID.flatMap { id in profiles.first { $0.bundleID == id } }
     }
 
     static let zoneRange = 0.03...0.35

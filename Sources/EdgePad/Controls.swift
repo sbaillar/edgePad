@@ -116,7 +116,11 @@ final class HUD {
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?
 
+    /// Off in the tests, so they put nothing on screen.
+    static var enabled = true
+
     func show(title: String, symbol: String, level: Double?, detail: String? = nil) {
+        guard HUD.enabled else { return }
         model.title = title; model.symbol = symbol; model.level = level; model.detail = detail
         let p = panel ?? makePanel()
         if let screen = NSScreen.main {
