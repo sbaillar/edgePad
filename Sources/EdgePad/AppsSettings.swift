@@ -20,7 +20,7 @@ struct AppsTab: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Menu("Add App…") {
-                        Button("Chrome & Edge: switch tabs with the bottom strip") { addBrowserTabs() }
+                        Button("Browsers: switch tabs with the bottom strip") { addBrowserTabs() }
                         Button("Other App…") { addApp() }
                     }
                     .fixedSize()
@@ -70,10 +70,11 @@ struct AppsTab: View {
         model.config.profiles[i].actions["tap"] = Action(type: .plugin, value: "youtube/playPause")
     }
 
-    /// Chrome and Edge (whichever are installed): swipe right / left on the bottom strip
+    /// Chrome, Edge, Safari and Arc (whichever are installed): swipe right / left on the bottom strip
     /// goes to the next / previous tab. A website's own gestures (e.g. YouTube) still win.
     private func addBrowserTabs() {
-        let browsers = [("com.google.Chrome", "Google Chrome"), ("com.microsoft.edgemac", "Microsoft Edge")]
+        let browsers = [("com.google.Chrome", "Google Chrome"), ("com.microsoft.edgemac", "Microsoft Edge"),
+                        ("com.apple.Safari", "Safari"), ("company.thebrowser.Browser", "Arc")]
         let installed = browsers.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.0) != nil }
         for (id, name) in installed.isEmpty ? browsers : installed {
             if model.config.profile(for: id) == nil { model.config.profiles.append(AppProfile(bundleID: id, name: name)) }
