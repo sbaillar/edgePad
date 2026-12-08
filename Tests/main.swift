@@ -159,6 +159,18 @@ import AppKit
         pad2.swipe(y: 0.05, from: 0.4, by: 0.12)
         wait(0.5)
         check(fired() == ["skip"], "on YouTube the website's gesture beats the browser's (\(fired()))")
+
+        var off = c; off.mediaStrip = false
+        let (_, pad3) = fresh(off)
+        pad3.swipe(y: 0.05, from: 0.4, by: 0.12)
+        wait(0.5)
+        check(fired().isEmpty, "a switched-off bottom strip does nothing (\(fired()))")
+        let (_, pad4) = fresh(off.applying(off.profile(for: "com.google.Chrome")!))
+        pad4.swipe(y: 0.05, from: 0.4, by: 0.12)
+        wait(0.5)
+        check(fired() == ["tab"], "the browser's tab swipes switch the bottom strip on (\(fired()))")
+        var sliding = c; sliding.bottomSlide.kind = .volume
+        check(sliding.applying(c.profile(for: "com.google.Chrome")!).bottomSlide.kind == .none, "the browser's swipes take over from sliding")
     }
 
     static func configFile() {

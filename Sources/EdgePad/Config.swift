@@ -262,10 +262,17 @@ struct Config: Codable, Equatable {
         ("fourFingerTap", "Four-finger tap", \.fourFingerTap), ("fourFingerDoubleTap", "Four-finger double-tap", \.fourFingerDoubleTap),
     ]
 
-    /// The config with an app's gestures in place of the usual ones (or paused).
+    /// The config with an app's gestures in place of the usual ones (or paused). A strip the
+    /// app gives a gesture is switched on while it's in front, even if it's off otherwise, and
+    /// the app's swipes take over from sliding along it.
     func applying(_ p: AppProfile) -> Config {
         var c = self
         for s in Config.slots { if let a = p.actions[s.key] { c[keyPath: s.path] = a } }
+        func uses(_ keys: [String]) -> Bool { keys.contains { (p.actions[$0]?.type ?? .none) != .none } }
+        if uses(["swipeLeft", "swipeRight", "tap", "bottomHold"]) { c.mediaStrip = true }
+        if uses(["topSwipeLeft", "topSwipeRight", "topTap", "topHold"]) { c.topStrip = true }
+        if uses(["swipeLeft", "swipeRight"]) { c.bottomSlide = .off }
+        if uses(["topSwipeLeft", "topSwipeRight"]) { c.topSlide = .off }
         if p.pause { c.enabled = false }
         return c
     }

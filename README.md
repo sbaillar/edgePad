@@ -178,7 +178,8 @@ gestures in effect for the app in front.
 **Add App… → Browsers** sets up tab switching in one go: in Google Chrome, Microsoft Edge,
 Safari and Arc (whichever you have), swipe right on the bottom strip for the next tab (⌃⇥) and left for the previous one
 (⌃⇧⇥). A website's own gestures win over the browser's, so on YouTube the same swipes still
-skip.
+skip. A strip an app or website has gestures on is switched on while it's in front, even if
+the strip is off everywhere else, and the app's swipes take over from sliding along it.
 
 **Add Website…** does the same for a site in the browser (Safari, Chrome, Arc, Brave, Edge,
 Vivaldi, Opera, Firefox), including its subdomains. **YouTube** sets it up in one go: on

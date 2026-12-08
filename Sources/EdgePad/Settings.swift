@@ -338,12 +338,26 @@ private struct SlideControlEditor: View {
 
 // MARK: Strip & corners
 
+/// Apps and websites with their own gestures on a strip, which switch it on while in front.
+private struct StripAppsNote: View {
+    @ObservedObject var model: SettingsModel
+    let keys: [String]
+    var body: some View {
+        let names = model.config.profiles.filter { p in keys.contains { (p.actions[$0]?.type ?? .none) != .none } }.map(\.name)
+        if !names.isEmpty {
+            Text("Always on in \(names.joined(separator: ", ")), with the gestures set for \(names.count == 1 ? "it" : "them") under Apps.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 private struct StripTab: View {
     @ObservedObject var model: SettingsModel
     var body: some View {
         Form {
             Section("Bottom strip") {
                 Toggle("Enabled", isOn: $model.config.mediaStrip)
+                StripAppsNote(model: model, keys: ["swipeLeft", "swipeRight", "tap", "bottomHold"])
                 if model.config.mediaStrip {
                     SlideControlEditor(control: $model.config.bottomSlide, model: model, horizontal: true)
                     if model.config.bottomSlide.kind == .none {
@@ -356,6 +370,7 @@ private struct StripTab: View {
             }
             Section("Top strip — between the corners") {
                 Toggle("Enabled", isOn: $model.config.topStrip)
+                StripAppsNote(model: model, keys: ["topSwipeLeft", "topSwipeRight", "topTap", "topHold"])
                 if model.config.topStrip {
                     SlideControlEditor(control: $model.config.topSlide, model: model, horizontal: true)
                     if model.config.topSlide.kind == .none {
