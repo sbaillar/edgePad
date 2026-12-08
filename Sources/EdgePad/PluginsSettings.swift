@@ -90,7 +90,7 @@ struct PluginsTab: View {
                     Button("Reload") { _ = Plugins.files(reload: true); version += 1 }
                 }
             } header: { Text("Installed") } footer: {
-                Text("Installed plugins appear by name in every action menu (Strips & Corners).")
+                Text("Installed plugins appear by name in every action menu (Gestures tab).")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

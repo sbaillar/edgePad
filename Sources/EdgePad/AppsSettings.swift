@@ -20,13 +20,13 @@ struct AppsTab: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Menu("Add App…") {
-                        Button("Browsers: switch tabs with the bottom strip") { addBrowserTabs() }
+                        Button("Browsers: switch tabs with the bottom strip") { model.addBrowserTabs() }
                         Button("Other App…") { addApp() }
                     }
                     .fixedSize()
                     Menu("Add Website…") {
-                        Button("YouTube: skip and play with the bottom strip") { addYouTube() }
-                        Button("Other Website…") { addSite() }
+                        Button("YouTube: skip and play with the bottom strip") { model.addYouTube() }
+                        Button("Other Website…") { model.addSite() }
                     }
                     .fixedSize()
                 }
@@ -39,49 +39,6 @@ struct AppsTab: View {
             }
         }
         .formStyle(.grouped)
-    }
-
-    private func addSite(_ name: String? = nil) {
-        var site = name
-        if site == nil {
-            let a = NSAlert()
-            a.messageText = "Gestures for a website"
-            a.informativeText = "Type the website's address, e.g. youtube.com. Its subdomains count too."
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-            field.placeholderString = "youtube.com"
-            a.accessoryView = field
-            a.addButton(withTitle: "Add"); a.addButton(withTitle: "Cancel")
-            a.window.initialFirstResponder = field
-            guard a.runModal() == .alertFirstButtonReturn else { return }
-            site = AppProfile.siteName(field.stringValue)
-        }
-        guard let site, model.config.profile(for: AppProfile.sitePrefix + site) == nil else { return }
-        model.config.profiles.append(AppProfile(bundleID: AppProfile.sitePrefix + site, name: site))
-    }
-
-    /// YouTube with the bottom strip: swipe right / left skips 10 s, tap plays or pauses.
-    private func addYouTube() {
-        if !Plugins.isInstalled("youtube") { Catalog.installBundled("youtube") }
-        let id = AppProfile.sitePrefix + "youtube.com"
-        if model.config.profile(for: id) == nil { addSite("youtube.com") }
-        guard let i = model.config.profiles.firstIndex(where: { $0.bundleID == id }) else { return }
-        model.config.profiles[i].actions["swipeRight"] = Action(type: .plugin, value: "youtube/forward")
-        model.config.profiles[i].actions["swipeLeft"] = Action(type: .plugin, value: "youtube/back")
-        model.config.profiles[i].actions["tap"] = Action(type: .plugin, value: "youtube/playPause")
-    }
-
-    /// Chrome, Edge, Safari and Arc (whichever are installed): swipe right / left on the bottom strip
-    /// goes to the next / previous tab. A website's own gestures (e.g. YouTube) still win.
-    private func addBrowserTabs() {
-        let browsers = [("com.google.Chrome", "Google Chrome"), ("com.microsoft.edgemac", "Microsoft Edge"),
-                        ("com.apple.Safari", "Safari"), ("company.thebrowser.Browser", "Arc")]
-        let installed = browsers.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.0) != nil }
-        for (id, name) in installed.isEmpty ? browsers : installed {
-            if model.config.profile(for: id) == nil { model.config.profiles.append(AppProfile(bundleID: id, name: name)) }
-            guard let i = model.config.profiles.firstIndex(where: { $0.bundleID == id }) else { continue }
-            model.config.profiles[i].actions["swipeRight"] = Action(type: .keys, value: "ctrl+tab")
-            model.config.profiles[i].actions["swipeLeft"] = Action(type: .keys, value: "ctrl+shift+tab")
-        }
     }
 
     private func addApp() {
@@ -146,5 +103,51 @@ private struct ProfileSection: View {
                     guard let i = model.config.profiles.firstIndex(where: { $0.bundleID == bundleID }) else { return }
                     model.config.profiles[i].actions[key] = a
                 })
+    }
+}
+
+/// One-click set-ups, from the Apps & Websites tab and the Bottom Strip page.
+extension SettingsModel {
+    func addSite(_ name: String? = nil) {
+        var site = name
+        if site == nil {
+            let a = NSAlert()
+            a.messageText = "Gestures for a website"
+            a.informativeText = "Type the website's address, e.g. youtube.com. Its subdomains count too."
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+            field.placeholderString = "youtube.com"
+            a.accessoryView = field
+            a.addButton(withTitle: "Add"); a.addButton(withTitle: "Cancel")
+            a.window.initialFirstResponder = field
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            site = AppProfile.siteName(field.stringValue)
+        }
+        guard let site, config.profile(for: AppProfile.sitePrefix + site) == nil else { return }
+        config.profiles.append(AppProfile(bundleID: AppProfile.sitePrefix + site, name: site))
+    }
+
+    /// YouTube with the bottom strip: swipe right / left skips 10 s, tap plays or pauses.
+    func addYouTube() {
+        if !Plugins.isInstalled("youtube") { Catalog.installBundled("youtube") }
+        let id = AppProfile.sitePrefix + "youtube.com"
+        if config.profile(for: id) == nil { addSite("youtube.com") }
+        guard let i = config.profiles.firstIndex(where: { $0.bundleID == id }) else { return }
+        config.profiles[i].actions["swipeRight"] = Action(type: .plugin, value: "youtube/forward")
+        config.profiles[i].actions["swipeLeft"] = Action(type: .plugin, value: "youtube/back")
+        config.profiles[i].actions["tap"] = Action(type: .plugin, value: "youtube/playPause")
+    }
+
+    /// Chrome, Edge, Safari and Arc (whichever are installed): swipe right / left on the bottom strip
+    /// goes to the next / previous tab. A website's own gestures (e.g. YouTube) still win.
+    func addBrowserTabs() {
+        let browsers = [("com.google.Chrome", "Google Chrome"), ("com.microsoft.edgemac", "Microsoft Edge"),
+                        ("com.apple.Safari", "Safari"), ("company.thebrowser.Browser", "Arc")]
+        let installed = browsers.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.0) != nil }
+        for (id, name) in installed.isEmpty ? browsers : installed {
+            if config.profile(for: id) == nil { config.profiles.append(AppProfile(bundleID: id, name: name)) }
+            guard let i = config.profiles.firstIndex(where: { $0.bundleID == id }) else { continue }
+            config.profiles[i].actions["swipeRight"] = Action(type: .keys, value: "ctrl+tab")
+            config.profiles[i].actions["swipeLeft"] = Action(type: .keys, value: "ctrl+shift+tab")
+        }
     }
 }

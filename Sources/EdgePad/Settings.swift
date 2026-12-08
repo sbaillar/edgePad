@@ -12,7 +12,12 @@ final class LiveTouch: ObservableObject {
 private struct LiveDiagram: View {
     let config: Config
     @ObservedObject var live: LiveTouch
-    var body: some View { TrackpadDiagram(config: config, touch: live.touch, aspect: live.aspect) }
+    var selected: String?
+    var onSelect: ((CGPoint, Double) -> Void)?
+    var body: some View {
+        TrackpadDiagram(config: config, touch: live.touch, aspect: live.aspect, selected: selected, showOff: true,
+                        stripApps: config.profilesUsing(Config.bottomStripKeys), onSelect: { onSelect?($0, live.aspect) })
+    }
 }
 
 final class SettingsModel: ObservableObject {
@@ -22,7 +27,7 @@ final class SettingsModel: ObservableObject {
     /// The live finger for the Zones diagram: its own object, so 30 updates a second redraw
     /// only the diagram, not every tab.
     let live = LiveTouch()
-    /// The App feeds `live` only while this is true (Zones tab on screen).
+    /// The App feeds `live` only while this is true (Gestures or Feel tab on screen).
     var onLiveActive: ((Bool) -> Void)?
     @Published var devices: [Audio.Device] = []
     @Published var inputs: [Audio.Device] = []
@@ -32,6 +37,13 @@ final class SettingsModel: ObservableObject {
     var onChange: ((Config) -> Void)?
 
     init(config: Config) { self.config = config; effective = config }
+
+    /// Tabs showing the live finger (Gestures, Feel) say when they appear and disappear.
+    private var liveViewers = 0
+    func liveViewer(_ on: Bool) {
+        liveViewers = max(0, liveViewers + (on ? 1 : -1))
+        onLiveActive?(liveViewers > 0)
+    }
 
     func refresh() {
         devices = Audio.outputDevices()
@@ -53,89 +65,278 @@ final class SettingsModel: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
-    @AppStorage("settingsTab") private var tab = "zones"     // reopens on the last tab
+    @AppStorage("settingsTab") private var tab = "gestures"     // reopens on the last tab
+    static let tabs = ["gestures", "apps", "plugins", "feel", "general"]
 
     var body: some View {
         TabView(selection: $tab) {
-            ZonesTab(model: model).tabItem { Label("Zones", systemImage: "rectangle.dashed") }.tag("zones")
-            EdgesTab(model: model).tabItem { Label("Edges", systemImage: "arrow.up.and.down") }.tag("edges")
-            StripTab(model: model).tabItem { Label("Strips & Corners", systemImage: "hand.tap") }.tag("strip")
-            AppsTab(model: model).tabItem { Label("Apps", systemImage: "app.badge") }.tag("apps")
+            GesturesTab(model: model).tabItem { Label("Gestures", systemImage: "rectangle.and.hand.point.up.left") }.tag("gestures")
+            AppsTab(model: model).tabItem { Label("Apps & Websites", systemImage: "app.badge") }.tag("apps")
             PluginsTab(model: model).tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }.tag("plugins")
+            FeelTab(model: model).tabItem { Label("Feel", systemImage: "hand.raised") }.tag("feel")
             GeneralTab(model: model).tabItem { Label("General", systemImage: "gearshape") }.tag("general")
         }
         .padding(12)
-        .frame(width: 700, height: 640)
-        .onAppear { model.refresh() }
+        .frame(width: 700, height: 680)
+        .onAppear {
+            if !Self.tabs.contains(tab) { tab = "gestures" }        // a tab from before 0.14
+            model.refresh()
+        }
     }
 }
 
-// MARK: Zones
+// MARK: Gestures
 
-private struct ZonesTab: View {
+/// The trackpad, and what each part of it does: click a zone in the picture (or pick it
+/// below) to set its gestures and its size.
+private struct GesturesTab: View {
     @ObservedObject var model: SettingsModel
+    @AppStorage("gesturesArea") private var area = "edges"
+    @AppStorage("settingsTab") private var tab = "gestures"
+
+    static let areas = [("edges", "Side Edges"), ("bottom", "Bottom Strip"), ("top", "Top Strip"),
+                        ("corners", "Corners"), ("fingers", "Several Fingers")]
+
     var body: some View {
-        VStack(spacing: 10) {
-            LiveDiagram(config: model.config, live: model.live)
-                .frame(height: 250)
-                .onAppear { model.onLiveActive?(true) }
-                .onDisappear { model.onLiveActive?(false) }
-            Text("Touch your trackpad to see which zone a finger lands in.")
+        VStack(spacing: 8) {
+            LiveDiagram(config: model.config, live: model.live, selected: area) { p, aspect in
+                area = Self.area(at: p, model.config, aspect: aspect)
+            }
+            .frame(height: 200)
+            .onAppear { model.liveViewer(true) }
+            .onDisappear { model.liveViewer(false) }
+            Picker("", selection: $area) {
+                ForEach(Self.areas, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            Text("Click a zone to change it. Touch your trackpad to see which zone a finger lands in.")
                 .font(.caption).foregroundStyle(.secondary)
             Form {
-                Section("Zone sizes") {
-                    zoneSlider("Left edge width", $model.config.leftWidth, color: .blue)
-                    zoneSlider("Right edge width", $model.config.rightWidth, color: .green)
-                    zoneSlider("Bottom strip height", $model.config.bottomHeight, color: .orange)
-                    zoneSlider("Bottom strip width", $model.config.bottomWidth, color: .orange, range: Config.widthRange)
-                    if model.config.topStrip {
-                        zoneSlider("Top strip height", $model.config.topHeight, color: .teal)
-                        zoneSlider("Top strip width", $model.config.topWidth, color: .teal, range: Config.widthRange)
-                    }
-                    zoneSlider("Corner size", $model.config.cornerSize, color: .purple)
-                    Toggle("Edge slides only start in the bottom quarter", isOn: $model.config.bottomQuarterOnly)
+                switch area {
+                case "bottom": bottom
+                case "top": top
+                case "corners": corners
+                case "fingers": fingers
+                default: edges
                 }
-                Section("Feel") {
-                    LabeledContent("Sensitivity") {
-                        HStack {
-                            Slider(value: $model.config.sensitivity, in: 0.25...4)
-                            Text(String(format: "%.2g×", model.config.sensitivity)).monospacedDigit().frame(width: 44, alignment: .trailing)
-                        }
-                    }
-                    Picker("Only when holding", selection: $model.config.requireModifier) {
-                        Text("No key needed").tag(String?.none)
-                        ForEach(["fn", "ctrl", "option", "cmd", "shift"], id: \.self) { Text($0).tag(String?.some($0)) }
-                    }
-                    LabeledContent("Press and hold after") {
-                        HStack {
-                            Slider(value: $model.config.holdDelay, in: 0.35...1.5, step: 0.05)
-                            Text(String(format: "%.2f s", model.config.holdDelay)).monospacedDigit().frame(width: 44, alignment: .trailing)
-                        }
-                    }
-                    Button("Reset Sizes") {
-                        let d = Config()
-                        model.config.leftWidth = d.leftWidth; model.config.rightWidth = d.rightWidth
-                        model.config.bottomHeight = d.bottomHeight; model.config.cornerSize = d.cornerSize
-                        model.config.bottomWidth = d.bottomWidth; model.config.topHeight = d.topHeight
-                        model.config.topWidth = d.topWidth
-                    }
-                }
-                PalmSection(config: $model.config, live: model.live)
-                RecentSection(activity: .shared)
             }
             .formStyle(.grouped)
         }
     }
 
-    private func zoneSlider(_ title: String, _ value: Binding<Double>, color: Color,
-                            range: ClosedRange<Double> = Config.zoneRange) -> some View {
-        LabeledContent {
-            HStack {
-                Slider(value: value, in: range)
-                Text("\(Int((value.wrappedValue * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+    /// Which part of the pad a click in the picture is on (the middle: taps with several fingers).
+    static func area(at p: CGPoint, _ c: Config, aspect: Double) -> String {
+        let ch = c.cornerSize * aspect
+        if (p.x < c.cornerSize || p.x > 1 - c.cornerSize) && (p.y < ch || p.y > 1 - ch) { return "corners" }
+        if p.y < c.bottomHeight && abs(p.x - 0.5) <= c.bottomWidth / 2 { return "bottom" }
+        if p.y > 1 - c.topHeight && abs(p.x - 0.5) <= c.topWidth / 2 { return "top" }
+        if p.x < c.leftWidth || p.x > 1 - c.rightWidth { return "edges" }
+        return "fingers"
+    }
+
+    @ViewBuilder private var edges: some View {
+        Section("Right edge: slide up and down") {
+            SlideControlEditor(control: $model.config.rightEdge, model: model)
+            if model.config.rightEdge.kind != .none { zoneSlider("Width", $model.config.rightWidth) }
+        }
+        Section("Left edge: slide up and down") {
+            SlideControlEditor(control: $model.config.leftEdge, model: model)
+            if model.config.leftEdge.kind != .none { zoneSlider("Width", $model.config.leftWidth) }
+        }
+        Section {
+            Toggle("Slides only start in the bottom quarter", isOn: $model.config.bottomQuarterOnly)
+            Button("Swap Left and Right") { swap(&model.config.leftEdge, &model.config.rightEdge) }
+        } footer: {
+            Text("Hold Shift+Option while sliding for finer steps.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var bottom: some View {
+        let apps = model.config.profilesUsing(Config.bottomStripKeys)
+        Section {
+            Picker("Use it", selection: $model.config.mediaStrip) {
+                Text("Only in apps and websites set up for it").tag(false)
+                Text("Everywhere").tag(true)
             }
-        } label: {
-            HStack(spacing: 6) { Circle().fill(color).frame(width: 9, height: 9); Text(title) }
+            if model.config.mediaStrip {
+                SlideControlEditor(control: $model.config.bottomSlide, model: model, horizontal: true)
+                if model.config.bottomSlide.kind == .none {
+                    ActionEditor(title: "Swipe left", action: $model.config.swipeLeft, model: model)
+                    ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
+                }
+                ActionEditor(title: "Tap", action: $model.config.tap, model: model)
+                ActionEditor(title: "Press and hold", action: $model.config.bottomHold, model: model, hold: true)
+            } else {
+                LabeledContent("On in") {
+                    Text(apps.isEmpty ? "No apps yet: the bottom of the pad works as usual" : apps.joined(separator: ", "))
+                        .foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                }
+            }
+            if model.config.mediaStrip || !apps.isEmpty {
+                zoneSlider("Height", $model.config.bottomHeight)
+                zoneSlider("Width", $model.config.bottomWidth, range: Config.widthRange)
+            }
+        } header: { Text("Bottom strip") } footer: {
+            Text(model.config.mediaStrip
+                 ? "Apps and websites with their own bottom-strip gestures (Apps & Websites tab) use those instead while they're in front."
+                 : "The strip turns on only while an app or website with bottom-strip gestures is in front, and does only what's set for it there.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if !model.config.mediaStrip {
+            Section("Quick set-up") {
+                LabeledContent("Browsers: swipe to switch tabs") { Button("Add") { model.addBrowserTabs() } }
+                LabeledContent("YouTube: swipe to skip, tap to play or pause") { Button("Add") { model.addYouTube() } }
+                LabeledContent("Another app or website") { Button("Apps & Websites…") { tab = "apps" } }
+            }
+        }
+    }
+
+    @ViewBuilder private var top: some View {
+        Section {
+            Toggle("Use it everywhere", isOn: $model.config.topStrip)
+            StripAppsNote(model: model, keys: Config.topStripKeys)
+            if model.config.topStrip {
+                SlideControlEditor(control: $model.config.topSlide, model: model, horizontal: true)
+                if model.config.topSlide.kind == .none {
+                    ActionEditor(title: "Swipe left", action: $model.config.topSwipeLeft, model: model)
+                    ActionEditor(title: "Swipe right", action: $model.config.topSwipeRight, model: model)
+                }
+                ActionEditor(title: "Tap", action: $model.config.topTap, model: model)
+                ActionEditor(title: "Press and hold", action: $model.config.topHold, model: model, hold: true)
+                zoneSlider("Height", $model.config.topHeight)
+                zoneSlider("Width", $model.config.topWidth, range: Config.widthRange)
+            }
+        } header: { Text("Top strip: between the top corners") }
+    }
+
+    @ViewBuilder private var corners: some View {
+        Section {
+            zoneSlider("Size", $model.config.cornerSize)
+            aiCornerRow("Claude corner") { try ClaudeApp.applyCorner($0, to: &$1) }
+            aiCornerRow("ChatGPT corner") { try ChatGPTApp.applyCorner($0, to: &$1) }
+        } header: { Text("Corners") } footer: {
+            Text("Claude and ChatGPT corners: tap to ask from any app, double-tap for a new chat, press and hold to dictate (lift to send). Claude's use the shortcuts set in the Claude app; ChatGPT's use its default shortcuts. Replaces that corner's actions.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        ForEach(Config.corners, id: \.self) { name in
+            let p = Config.cornerPaths(name)
+            Section {
+                ActionEditor(title: "Tap", action: $model.config[dynamicMember: p.tap], model: model)
+                ActionEditor(title: "Double-tap", action: $model.config[dynamicMember: p.double], model: model)
+                ActionEditor(title: "Press and hold", action: $model.config[dynamicMember: p.hold], model: model, hold: true)
+            } header: {
+                Text(Config.cornerTitle(name))
+            } footer: {
+                if name == Config.corners.last {
+                    Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts once you've kept still for the Press and hold delay (Feel tab) and ends when you lift. A corner with everything set to Nothing works as normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var fingers: some View {
+        Section {
+            ActionEditor(title: "Three-finger tap", action: $model.config.threeFingerTap, model: model)
+            ActionEditor(title: "Three-finger double-tap", action: $model.config.threeFingerDoubleTap, model: model)
+            ActionEditor(title: "Four-finger tap", action: $model.config.fourFingerTap, model: model)
+            ActionEditor(title: "Four-finger double-tap", action: $model.config.fourFingerDoubleTap, model: model)
+        } header: { Text("Taps with several fingers, anywhere on the trackpad") } footer: {
+            Text("Two-finger taps are macOS's right-click, so they're left alone. If Trackpad settings use a three-finger tap for Look Up, both will happen.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func aiCornerRow(_ title: String, apply: @escaping (String, inout Config) throws -> Void) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Menu("Set Up…") {
+                ForEach(Config.corners, id: \.self) { c in
+                    Button(Config.cornerTitle(c).replacingOccurrences(of: " corner", with: "").capitalized + " Corner") {
+                        do { try apply(c, &model.config) }
+                        catch {
+                            let a = NSAlert(); a.messageText = "Couldn't set up the \(title)"; a.informativeText = "\(error)"; a.runModal()
+                        }
+                    }
+                }
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// A zone's size as a percentage of the pad.
+private func zoneSlider(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double> = Config.zoneRange) -> some View {
+    LabeledContent(title) {
+        HStack {
+            Slider(value: value, in: range)
+            Text("\(Int((value.wrappedValue * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+        }
+    }
+}
+
+// MARK: Feel
+
+/// How gestures respond: sensitivity, palms, haptics, and what recently ran.
+private struct FeelTab: View {
+    @ObservedObject var model: SettingsModel
+    var body: some View {
+        Form {
+            Section("Gestures") {
+                LabeledContent("Sensitivity") {
+                    HStack {
+                        Slider(value: $model.config.sensitivity, in: 0.25...4)
+                        Text(String(format: "%.2g×", model.config.sensitivity)).monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                }
+                LabeledContent("Press and hold after") {
+                    HStack {
+                        Slider(value: $model.config.holdDelay, in: 0.35...1.5, step: 0.05)
+                        Text(String(format: "%.2f s", model.config.holdDelay)).monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                }
+                Picker("Only when holding", selection: $model.config.requireModifier) {
+                    Text("No key needed").tag(String?.none)
+                    ForEach(["fn", "ctrl", "option", "cmd", "shift"], id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+                Button("Reset Zone Sizes") {
+                    let d = Config()
+                    model.config.leftWidth = d.leftWidth; model.config.rightWidth = d.rightWidth
+                    model.config.bottomHeight = d.bottomHeight; model.config.cornerSize = d.cornerSize
+                    model.config.bottomWidth = d.bottomWidth; model.config.topHeight = d.topHeight
+                    model.config.topWidth = d.topWidth
+                }
+            }
+            PalmSection(config: $model.config, live: model.live)
+            HapticSection(model: model)
+            RecentSection(activity: .shared)
+        }
+        .formStyle(.grouped)
+        .onAppear { model.liveViewer(true) }
+        .onDisappear { model.liveViewer(false) }
+    }
+}
+
+private struct HapticSection: View {
+    @ObservedObject var model: SettingsModel
+    var body: some View {
+        Section {
+            Toggle("Volume and brightness steps", isOn: $model.config.haptics)
+            Toggle("Media: play/pause, next, previous, mute", isOn: $model.config.hapticMedia)
+            Toggle("Plugins and other actions", isOn: $model.config.hapticActions)
+            LabeledContent("Strength") {
+                HStack {
+                    Slider(value: Binding(get: { Double(model.config.hapticStrength) },
+                                          set: { model.config.hapticStrength = Int($0.rounded()) }),
+                           in: 1...10, step: 1)
+                    Text("\(model.config.hapticStrength)").monospacedDigit().frame(width: 24, alignment: .trailing)
+                }
+            }
+            .onChange(of: model.config.hapticStrength) { _, level in Haptics.tick(nil, strength: level) }
+        } header: { Text("Haptic feedback") } footer: {
+            Text("Force Touch trackpads only, and only felt while a finger is on the pad: drag the Strength slider with the trackpad to feel each level.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -145,6 +346,12 @@ struct TrackpadDiagram: View {
     let config: Config
     let touch: CGPoint?
     let aspect: Double
+    /// Settings only: the part being edited ("edges", "bottom", "top", "corners", "fingers")
+    /// is outlined, zones that are off are drawn dashed, and a click reports where (0…1, y up).
+    var selected: String?
+    var showOff = false
+    var stripApps: [String] = []
+    var onSelect: ((CGPoint) -> Void)?
 
     var body: some View {
         GeometryReader { geo in
@@ -152,6 +359,11 @@ struct TrackpadDiagram: View {
             let W = size.width, H = size.height
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 14).fill(Color.secondary.opacity(0.12))
+                if selected == "fingers" {
+                    RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: 3)
+                    Text("Taps with several fingers, anywhere").font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary).frame(width: W, height: H)
+                }
                 // The bottom strip (centred, bottomWidth wide) cuts into a side edge only where they overlap.
                 let stripX = (1 - config.bottomWidth) / 2
                 let leftBottom = config.mediaStrip && stripX < config.leftWidth ? config.bottomHeight : 0
@@ -159,28 +371,35 @@ struct TrackpadDiagram: View {
                 let top = config.topStrip ? 1 - config.topHeight : 1.0
                 let leftTop = config.bottomQuarterOnly ? max(0.25, leftBottom) : top
                 let rightTop = config.bottomQuarterOnly ? max(0.25, rightBottom) : top
-                if config.leftEdge.kind != .none {
+                if config.leftEdge.kind != .none || showOff {
                     zone(.blue, x: 0, y: leftBottom, w: config.leftWidth, h: leftTop - leftBottom, W: W, H: H,
-                         label: short(config.leftEdge))
+                         label: config.leftEdge.kind == .none ? "Off" : short(config.leftEdge), area: "edges", off: config.leftEdge.kind == .none)
                 }
-                if config.rightEdge.kind != .none {
+                if config.rightEdge.kind != .none || showOff {
                     zone(.green, x: 1 - config.rightWidth, y: rightBottom, w: config.rightWidth, h: rightTop - rightBottom,
-                         W: W, H: H, label: short(config.rightEdge))
+                         W: W, H: H, label: config.rightEdge.kind == .none ? "Off" : short(config.rightEdge), area: "edges", off: config.rightEdge.kind == .none)
                 }
                 if config.mediaStrip {
                     zone(.orange, x: stripX, y: 0, w: config.bottomWidth, h: config.bottomHeight, W: W, H: H,
-                         label: stripLabel(config.swipeLeft, config.swipeRight, config.tap, config.bottomHold))
+                         label: stripLabel(config.swipeLeft, config.swipeRight, config.tap, config.bottomHold), area: "bottom")
+                } else if showOff {
+                    zone(.orange, x: stripX, y: 0, w: config.bottomWidth, h: config.bottomHeight, W: W, H: H,
+                         label: stripApps.isEmpty ? "Bottom strip: off" : "Only in " + stripApps.joined(separator: ", "), area: "bottom", off: true)
                 }
                 if config.topStrip {
                     zone(.teal, x: (1 - config.topWidth) / 2, y: 1 - config.topHeight, w: config.topWidth, h: config.topHeight,
-                         W: W, H: H, label: stripLabel(config.topSwipeLeft, config.topSwipeRight, config.topTap, config.topHold))
+                         W: W, H: H, label: stripLabel(config.topSwipeLeft, config.topSwipeRight, config.topTap, config.topHold), area: "top")
+                } else if showOff {
+                    zone(.teal, x: (1 - config.topWidth) / 2, y: 1 - config.topHeight, w: config.topWidth, h: config.topHeight,
+                         W: W, H: H, label: "Top strip: off", area: "top", off: true)
                 }
                 let ch = config.cornerSize * aspect
                 ForEach(Config.corners, id: \.self) { name in
                     let p = Config.cornerPaths(name)
-                    if let label = cornerLabel(tap: config[keyPath: p.tap], double: config[keyPath: p.double], hold: config[keyPath: p.hold]) {
+                    let label = cornerLabel(tap: config[keyPath: p.tap], double: config[keyPath: p.double], hold: config[keyPath: p.hold])
+                    if label != nil || showOff {
                         zone(.purple, x: name.hasSuffix("Left") ? 0 : 1 - config.cornerSize, y: name.hasPrefix("top") ? 1 - ch : 0,
-                             w: config.cornerSize, h: ch, W: W, H: H, label: label)
+                             w: config.cornerSize, h: ch, W: W, H: H, label: label ?? "", area: "corners", off: label == nil)
                     }
                 }
                 if let t = touch {
@@ -191,6 +410,8 @@ struct TrackpadDiagram: View {
                 }
             }
             .frame(width: W, height: H)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { p in onSelect?(CGPoint(x: p.x / W, y: 1 - p.y / H)) }
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.secondary.opacity(0.4)))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -203,11 +424,15 @@ struct TrackpadDiagram: View {
     }
 
     // x, y, w, h in normalized pad coordinates (y up from the bottom).
-    private func zone(_ c: Color, x: Double, y: Double, w: Double, h: Double, W: Double, H: Double, label: String) -> some View {
+    private func zone(_ c: Color, x: Double, y: Double, w: Double, h: Double, W: Double, H: Double, label: String,
+                      area: String = "", off: Bool = false) -> some View {
         let zw = max(w * W, 1), zh = max(h * H, 1), tall = zh > zw * 1.5
         // Tall side strips get their label running up the strip, so words aren't broken.
-        return Rectangle().fill(c.opacity(0.35))
+        return Rectangle().fill(c.opacity(off ? 0.06 : 0.35))
+            .overlay(Rectangle().strokeBorder(c.opacity(off ? 0.6 : 0), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .overlay(Rectangle().strokeBorder(Color.accentColor, lineWidth: selected == area ? 2.5 : 0))
             .overlay(Text(label).font(.system(size: 10, weight: .medium)).multilineTextAlignment(.center)
+                .foregroundStyle(off ? .secondary : .primary)
                 .lineLimit(tall ? 1 : 5).minimumScaleFactor(0.45)
                 .frame(width: (tall ? zh : zw) - 4)
                 .rotationEffect(.degrees(tall ? -90 : 0))
@@ -251,23 +476,6 @@ struct TrackpadDiagram: View {
         case .corner: .purple
         case nil: .gray
         }
-    }
-}
-
-// MARK: Edges
-
-private struct EdgesTab: View {
-    @ObservedObject var model: SettingsModel
-    var body: some View {
-        Form {
-            Section("Right edge — slide up / down") { SlideControlEditor(control: $model.config.rightEdge, model: model) }
-            Section("Left edge — slide up / down") { SlideControlEditor(control: $model.config.leftEdge, model: model) }
-            Section {
-                Button("Swap Left and Right") { swap(&model.config.leftEdge, &model.config.rightEdge) }
-                Text("Hold Shift+Option while sliding for finer steps.").font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
     }
 }
 
@@ -336,113 +544,23 @@ private struct SlideControlEditor: View {
     }
 }
 
-// MARK: Strip & corners
+// MARK: Strips
 
 /// Apps and websites with their own gestures on a strip, which switch it on while in front.
 private struct StripAppsNote: View {
     @ObservedObject var model: SettingsModel
     let keys: [String]
     var body: some View {
-        let names = model.config.profiles.filter { p in keys.contains { (p.actions[$0]?.type ?? .none) != .none } }.map(\.name)
+        let names = model.config.profilesUsing(keys)
         if !names.isEmpty {
-            Text("Always on in \(names.joined(separator: ", ")), with the gestures set for \(names.count == 1 ? "it" : "them") under Apps.")
+            Text("Also on in \(names.joined(separator: ", ")), with the gestures set for \(names.count == 1 ? "it" : "them") under Apps & Websites.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 
-private struct StripTab: View {
-    @ObservedObject var model: SettingsModel
-    var body: some View {
-        Form {
-            Section("Bottom strip") {
-                Toggle("Enabled", isOn: $model.config.mediaStrip)
-                StripAppsNote(model: model, keys: ["swipeLeft", "swipeRight", "tap", "bottomHold"])
-                if model.config.mediaStrip {
-                    SlideControlEditor(control: $model.config.bottomSlide, model: model, horizontal: true)
-                    if model.config.bottomSlide.kind == .none {
-                        ActionEditor(title: "Swipe left", action: $model.config.swipeLeft, model: model)
-                        ActionEditor(title: "Swipe right", action: $model.config.swipeRight, model: model)
-                    }
-                    ActionEditor(title: "Tap", action: $model.config.tap, model: model)
-                    ActionEditor(title: "Press and hold", action: $model.config.bottomHold, model: model, hold: true)
-                }
-            }
-            Section("Top strip — between the corners") {
-                Toggle("Enabled", isOn: $model.config.topStrip)
-                StripAppsNote(model: model, keys: ["topSwipeLeft", "topSwipeRight", "topTap", "topHold"])
-                if model.config.topStrip {
-                    SlideControlEditor(control: $model.config.topSlide, model: model, horizontal: true)
-                    if model.config.topSlide.kind == .none {
-                        ActionEditor(title: "Swipe left", action: $model.config.topSwipeLeft, model: model)
-                        ActionEditor(title: "Swipe right", action: $model.config.topSwipeRight, model: model)
-                    }
-                    ActionEditor(title: "Tap", action: $model.config.topTap, model: model)
-                    ActionEditor(title: "Press and hold", action: $model.config.topHold, model: model, hold: true)
-                }
-            }
-            Section("Taps with several fingers — anywhere on the trackpad") {
-                ActionEditor(title: "Three-finger tap", action: $model.config.threeFingerTap, model: model)
-                ActionEditor(title: "Three-finger double-tap", action: $model.config.threeFingerDoubleTap, model: model)
-                ActionEditor(title: "Four-finger tap", action: $model.config.fourFingerTap, model: model)
-                ActionEditor(title: "Four-finger double-tap", action: $model.config.fourFingerDoubleTap, model: model)
-                Text("Two-finger taps are macOS's right-click, so they're left alone. If Trackpad settings use a three-finger tap for Look Up, both will happen.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                aiCornerRow("Claude corner") { try ClaudeApp.applyCorner($0, to: &$1) }
-                aiCornerRow("ChatGPT corner") { try ChatGPTApp.applyCorner($0, to: &$1) }
-            } footer: {
-                Text("Tap to ask from any app, double-tap for a new chat, press and hold to dictate — lift to send. Claude's use the shortcuts set in the Claude app; ChatGPT's use its default shortcuts. Replaces that corner's actions.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            ForEach(Config.corners, id: \.self) { name in
-                let p = Config.cornerPaths(name)
-                Section {
-                    ActionEditor(title: "Tap", action: $model.config[dynamicMember: p.tap], model: model)
-                    ActionEditor(title: "Double-tap", action: $model.config[dynamicMember: p.double], model: model)
-                    ActionEditor(title: "Press and hold", action: $model.config[dynamicMember: p.hold], model: model, hold: true)
-                } header: {
-                    Text(cornerTitle(name))
-                } footer: {
-                    if name == "bottomRight" {
-                        Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts once you've kept still for the Press and hold delay (Zones tab) and ends when you lift. A corner with everything set to Nothing behaves like normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap; touches just after typing are ignored, so a resting palm won't set them off.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
 /// What a gesture does: the basic actions, then every switched-on plugin's actions listed
 /// under the plugin's name, all in one menu.
-extension StripTab {
-    func cornerTitle(_ name: String) -> String {
-        ["topLeft": "Top left corner", "topRight": "Top right corner",
-         "bottomLeft": "Bottom left corner", "bottomRight": "Bottom right corner"][name] ?? name
-    }
-
-    func aiCornerRow(_ title: String, apply: @escaping (String, inout Config) throws -> Void) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Menu("Set Up…") {
-                ForEach(Config.corners, id: \.self) { c in
-                    Button(cornerTitle(c).replacingOccurrences(of: " corner", with: "").capitalized + " Corner") {
-                        do { try apply(c, &model.config) }
-                        catch {
-                            let a = NSAlert(); a.messageText = "Couldn't set up the \(title)"; a.informativeText = "\(error)"; a.runModal()
-                        }
-                    }
-                }
-            }
-            .fixedSize()
-        }
-    }
-}
-
 struct ActionEditor: View {
     let title: String
     @Binding var action: Action
@@ -751,23 +869,6 @@ private struct GeneralTab: View {
                 Toggle("Gestures on", isOn: $model.config.enabled)
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                 LabeledContent("Pause or resume gestures") { Text("⌃⌥⌘P").foregroundStyle(.secondary) }
-            }
-            Section {
-                Toggle("Volume and brightness steps", isOn: $model.config.haptics)
-                Toggle("Media: play/pause, next, previous, mute", isOn: $model.config.hapticMedia)
-                Toggle("Plugins and other actions", isOn: $model.config.hapticActions)
-                LabeledContent("Strength") {
-                    HStack {
-                        Slider(value: Binding(get: { Double(model.config.hapticStrength) },
-                                              set: { model.config.hapticStrength = Int($0.rounded()) }),
-                               in: 1...10, step: 1)
-                        Text("\(model.config.hapticStrength)").monospacedDigit().frame(width: 24, alignment: .trailing)
-                    }
-                }
-                .onChange(of: model.config.hapticStrength) { _, level in Haptics.tick(nil, strength: level) }
-            } header: { Text("Haptic feedback") } footer: {
-                Text("Force Touch trackpads only, and only felt while a finger is on the pad: drag the Strength slider with the trackpad to feel each level.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             OverlaySection(overlay: .shared)
             Section("Updates") {

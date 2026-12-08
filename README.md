@@ -8,7 +8,7 @@ A menu-bar app that turns the trackpad edges into controls (a personal take on T
 |---|---|---|
 | Right edge | slide up/down | volume (1/2/5/10% steps + on-screen indicator) |
 | Left edge | slide up/down | display brightness (built-in screens only) |
-| Bottom strip | swipe left/right (or slide to step) · tap · press and hold | previous/next track · play/pause · your action |
+| Bottom strip (only in apps you set up, by default) | swipe left/right (or slide to step) · tap · press and hold | e.g. switch tabs in your browser, skip on YouTube |
 | Top strip (off by default) | swipe left/right (or slide to step) · tap · press and hold | your actions |
 | Corners (all four) | tap · double-tap · press and hold | your actions (top left: mute) |
 | Anywhere | 3- or 4-finger tap · double-tap | your actions |
@@ -37,11 +37,11 @@ or made in the built-in editor.
 
 Settings (menu bar icon → **Settings…**, or open EdgePad again while it runs):
 
-| Zones | Edges |
+| Gestures: Bottom Strip | Gestures: Corners |
 |---|---|
-| ![Zones: to-scale trackpad diagram with live finger position and zone size sliders](docs/settings-zones.png) | ![Edges: what each side edge controls, with volume step size and device](docs/settings-edges.png) |
-| **Strips & Corners** | **General** |
-| ![Strips & Corners: strip swipes, taps and holds, and each corner's tap, double-tap and hold](docs/settings-strip.png) | ![General: gestures, haptics, login, automatic updates, permissions](docs/settings-general.png) |
+| ![Gestures: the trackpad picture with the bottom strip selected, apps-only, with quick set-ups](docs/settings-gestures.png) | ![Gestures: corner size, Claude and ChatGPT corner set-ups, and each corner's tap, double-tap and hold](docs/settings-corners.png) |
+| **Feel** | **General** |
+| ![Feel: sensitivity, press-and-hold delay, palm rejection, haptic feedback](docs/settings-feel.png) | ![General: on/off, login, overlay, automatic updates, permissions, backup](docs/settings-general.png) |
 
 ## Install
 
@@ -67,8 +67,9 @@ as the copy you have.
 2. Grant **Accessibility** when asked (System Settings → Privacy & Security →
    Accessibility). Gestures start working as soon as it's granted.
 3. Slide one finger up and down the **right edge** of the trackpad: the volume changes and
-   an indicator shows the level. Swipe along the **bottom edge** to skip tracks; tap it to
-   play or pause.
+   an indicator shows the level. The bottom strip does nothing until you give it gestures for
+   an app (Settings → Gestures → **Bottom Strip** → **Quick set-up**), e.g. swipe to switch
+   browser tabs.
 4. Open **Settings…** from the menu bar icon (or open EdgePad again while it runs) to change
    what every zone does.
 
@@ -79,12 +80,11 @@ using the trackpad, so pointing, scrolling and dragging near the edges behave as
 
 | Tab | What you set |
 |---|---|
-| **Zones** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), and a dot where your finger is. Sliders for side edge width, strip height and width (strips are centred), corner size and sensitivity; an optional modifier key that must be held for gestures; and an option to start edge slides only in the bottom quarter. **Palm rejection**: how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout of your last touch, and the press-and-hold delay. **Recent gestures**: the last 30 things EdgePad ran, and touches it ignored as palms or typing, each with the zone and touch size. |
-| **Edges** | What each side edge controls: volume of the current output, volume of one device (e.g. always the headphones), display brightness, keyboard backlight, or a custom control. Volume steps of 1, 2, 5 or 10%. |
-| **Strips & Corners** | The bottom and top strips (swipe left, swipe right, or slide to step through something; tap, press and hold), the four corners (tap, double-tap, press and hold), three- and four-finger taps anywhere, and the **Claude** and **ChatGPT corner** set-ups. |
-| **Apps** | Gestures for one app or website (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
+| **Gestures** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), zones that are off drawn dashed, and a dot where your finger is. Click a zone (or pick it below the picture) to set it up: **Side Edges** (what each controls: volume of the current output or of one device, brightness, keyboard backlight, or a custom control; volume steps; width), **Bottom Strip** (only in apps and websites set up for it, or everywhere; quick set-ups for browser tabs and YouTube; height and width), **Top Strip**, **Corners** (size, tap, double-tap, press and hold, the **Claude** and **ChatGPT corner** set-ups) and **Several Fingers** (three- and four-finger taps anywhere). |
+| **Apps & Websites** | Gestures for one app or website (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
 | **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
-| **General** | On/off (⌃⌥⌘P), haptic feedback by kind and its strength (1–10), the **overlay**, open at login, automatic updates and **Check Now**, Accessibility status, **Export…** / **Import…** settings. |
+| **Feel** | Sensitivity, the press-and-hold delay, an optional modifier key that must be held, **Palm rejection** (how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout), haptic feedback by kind and its strength (1–10), and **Recent gestures**: the last 30 things EdgePad ran, and touches it ignored as palms or typing. |
+| **General** | On/off (⌃⌥⌘P), the **overlay**, open at login, automatic updates and **Check Now**, Accessibility status, **Export…** / **Import…** settings. |
 
 ### Choosing an action
 
@@ -119,11 +119,11 @@ Each of the four corners has three slots: **tap**, **double-tap** and **press an
 - **Bottom corners** (new in 0.8) take over from the bottom strip and side edge only where
   they overlap, and only once they have an action. Touches just after typing are ignored,
   so a resting palm won't set them off.
-- **Corner size** is on the Zones tab; corners are square on the pad.
+- **Corner size** is on Gestures → Corners; corners are square on the pad.
 
 ### Claude and ChatGPT corners
 
-Strips & Corners → **Claude corner** or **ChatGPT corner** → **Set Up…**, then pick a corner:
+Gestures → Corners → **Claude corner** or **ChatGPT corner** → **Set Up…**, then pick a corner:
 
 | Gesture | Claude | ChatGPT |
 |---|---|---|
@@ -169,7 +169,7 @@ strip moves through tabs; volume, brightness, Shortcuts and commands work too.
 
 ### Gestures for one app or website
 
-Settings → **Apps** → **Add App…**, then **Change a Gesture in…** and pick a slot (e.g.
+Settings → **Apps & Websites** → **Add App…**, then **Change a Gesture in…** and pick a slot (e.g.
 "Bottom strip: tap"). While that app is in front its gestures replace your usual ones and
 everything else stays the same; the minus button puts the usual one back. Switch on **Pause
 all gestures** for apps where you never want them (games, drawing apps). The overlay shows the
@@ -178,8 +178,9 @@ gestures in effect for the app in front.
 **Add App… → Browsers** sets up tab switching in one go: in Google Chrome, Microsoft Edge,
 Safari and Arc (whichever you have), swipe right on the bottom strip for the next tab (⌃⇥) and left for the previous one
 (⌃⇧⇥). A website's own gestures win over the browser's, so on YouTube the same swipes still
-skip. A strip an app or website has gestures on is switched on while it's in front, even if
-the strip is off everywhere else, and the app's swipes take over from sliding along it.
+skip. The bottom strip is off except in apps and websites that give it gestures (Gestures →
+Bottom Strip → **Use it**: Everywhere brings back a strip for every app). While such an app is
+in front the strip does only what's set for it, and its swipes take over from sliding along it.
 
 **Add Website…** does the same for a site in the browser (Safari, Chrome, Arc, Brave, Edge,
 Vivaldi, Opera, Firefox), including its subdomains. **YouTube** sets it up in one go: on
@@ -221,10 +222,10 @@ EdgePad reopens.
 ### Troubleshooting
 
 - **Nothing reacts**: check that **Gestures On** is ticked in the menu (⌃⌥⌘P) and that
-  Accessibility is granted (Settings → General). If you set a modifier key on the Zones tab,
+  Accessibility is granted (Settings → General). If you set a modifier key on the Feel tab,
   it must be held.
 - **An edge stops responding**: lift your finger and touch again. Gestures don't start while
-  another finger or your palm is on the pad, within a second of typing (Zones → **Palm
+  another finger or your palm is on the pad, within a second of typing (Feel → **Palm
   rejection**), or if your finger rests 0.8 s before sliding. To see exactly why a touch was ignored:
 
   ```bash
@@ -234,9 +235,9 @@ EdgePad reopens.
   Each ignored or interrupted edge touch prints a reason, e.g. `ignored right: trackpad in
   use 0.12s ago` or `end right: second contact (2 on the pad)`. Update errors appear there
   too.
-- **Something goes off by itself**: Zones → **Recent gestures** (or the overlay) lists what
+- **Something goes off by itself**: Feel → **Recent gestures** (or the overlay) lists what
   ran, where, and how big the touch was compared with your finger.
-- **Palms set things off while typing**: Zones → **Palm rejection**. Rest your palm the way
+- **Palms set things off while typing**: Feel → **Palm rejection**. Rest your palm the way
   you do when typing and watch **Last touch**: lower the **Palm size limit** until it says
   Palm, raise **Ignore the trackpad after typing** for longer pauses, and lengthen **Press
   and hold after** if a resting palm holds a corner. Your finger size is learnt from slides,

@@ -48,7 +48,7 @@ import AppKit
         var base = Config()
         base.typingPause = 0.25
         base.tap = note("tap"); base.swipeRight = note("right"); base.swipeLeft = note("left")
-        base.bottomHeight = 0.15
+        base.bottomHeight = 0.15; base.mediaStrip = true
         if CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 0.5 { wait(0.5) }
 
         zones()
@@ -67,6 +67,8 @@ import AppKit
 
     static func zones() {
         var c = Config()
+        check(GestureEngine.zone(c, nx: 0.5, ny: 0.05, aspect: 1.6) == nil, "bottom strip is off by default")
+        c.mediaStrip = true
         check(GestureEngine.zone(c, nx: 0.5, ny: 0.05, aspect: 1.6) == .bottom, "bottom strip")
         check(GestureEngine.zone(c, nx: 0.95, ny: 0.5, aspect: 1.6) == .right, "right edge")
         check(GestureEngine.zone(c, nx: 0.5, ny: 0.5, aspect: 1.6) == nil, "middle is ordinary trackpad")
@@ -169,6 +171,12 @@ import AppKit
         pad4.swipe(y: 0.05, from: 0.4, by: 0.12)
         wait(0.5)
         check(fired() == ["tab"], "the browser's tab swipes switch the bottom strip on (\(fired()))")
+        off.tap = note("play")
+        let (_, pad5) = fresh(off.applying(off.profile(for: "com.google.Chrome")!))
+        pad5.tap(0.5, 0.05)
+        wait(0.6)
+        check(fired().isEmpty, "with the strip off elsewhere, the usual tap doesn't run in the browser (\(fired()))")
+        check(off.profilesUsing(Config.bottomStripKeys) == ["Google Chrome", "youtube.com"], "lists apps using the strip")
         var sliding = c; sliding.bottomSlide.kind = .volume
         check(sliding.applying(c.profile(for: "com.google.Chrome")!).bottomSlide.kind == .none, "the browser's swipes take over from sliding")
     }
@@ -179,6 +187,10 @@ import AppKit
         check(c.tap.type == .next && c.swipeLeft.type == .previous, "old file: keys kept, missing ones default")
         check(c.palmLimit == 3, "out-of-range values are clamped")
         check(c.profiles.isEmpty && c.bottomSlide.kind == .none, "new settings default when missing")
+        check(!c.mediaStrip, "settings from before 0.14 move to an apps-only bottom strip")
+        var everywhere = Config(); everywhere.mediaStrip = true
+        let again = try! JSONDecoder().decode(Config.self, from: JSONEncoder().encode(everywhere))
+        check(again.mediaStrip, "a bottom strip switched on everywhere stays on")
         var full = Config()
         var p = AppProfile(bundleID: "a.b", name: "AB"); p.pause = true; p.actions["topTap"] = Action(type: .mute)
         full.profiles = [p]; full.topSlide = .volume; full.pauseFullScreen = true

@@ -150,7 +150,8 @@ struct Config: Codable, Equatable {
     var autoUpdate = true
     var rightEdge = SlideControl.volume
     var leftEdge = SlideControl.brightness
-    var mediaStrip = true
+    // The bottom strip everywhere. Off: only in apps and websites that give it gestures.
+    var mediaStrip = false
     var swipeLeft = Action(type: .previous)
     var swipeRight = Action(type: .next)
     var tap = Action(type: .playPause)
@@ -186,6 +187,9 @@ struct Config: Codable, Equatable {
     // Per-app gestures and pausing.
     var profiles: [AppProfile] = []
     var pauseFullScreen = false
+    /// Settings saved before the bottom strip became apps-only by default (0.14) are moved over
+    /// once: the strip goes off everywhere, and stays wherever an app or website uses it.
+    var stripAppsOnly = true
 
     init() {}
 
@@ -246,6 +250,7 @@ struct Config: Codable, Equatable {
         topSlide = get(.topSlide, d.topSlide)
         profiles = get(.profiles, d.profiles)
         pauseFullScreen = get(.pauseFullScreen, d.pauseFullScreen)
+        if !get(.stripAppsOnly, false) { mediaStrip = false }
     }
 
     /// Every action slot by name, with what it's called in Settings.
@@ -262,19 +267,29 @@ struct Config: Codable, Equatable {
         ("fourFingerTap", "Four-finger tap", \.fourFingerTap), ("fourFingerDoubleTap", "Four-finger double-tap", \.fourFingerDoubleTap),
     ]
 
+    static let bottomStripKeys = ["swipeLeft", "swipeRight", "tap", "bottomHold"]
+    static let topStripKeys = ["topSwipeLeft", "topSwipeRight", "topTap", "topHold"]
+
     /// The config with an app's gestures in place of the usual ones (or paused). A strip the
-    /// app gives a gesture is switched on while it's in front, even if it's off otherwise, and
-    /// the app's swipes take over from sliding along it.
+    /// app gives a gesture is switched on while it's in front; if the strip is off everywhere
+    /// else, only the app's gestures run on it (the usual tap doesn't sneak in). The app's
+    /// swipes take over from sliding along it.
     func applying(_ p: AppProfile) -> Config {
         var c = self
-        for s in Config.slots { if let a = p.actions[s.key] { c[keyPath: s.path] = a } }
         func uses(_ keys: [String]) -> Bool { keys.contains { (p.actions[$0]?.type ?? .none) != .none } }
-        if uses(["swipeLeft", "swipeRight", "tap", "bottomHold"]) { c.mediaStrip = true }
-        if uses(["topSwipeLeft", "topSwipeRight", "topTap", "topHold"]) { c.topStrip = true }
+        func clear(_ keys: [String]) { for s in Config.slots where keys.contains(s.key) { c[keyPath: s.path] = .none } }
+        if uses(Config.bottomStripKeys) && !c.mediaStrip { clear(Config.bottomStripKeys); c.bottomSlide = .off; c.mediaStrip = true }
+        if uses(Config.topStripKeys) && !c.topStrip { clear(Config.topStripKeys); c.topSlide = .off; c.topStrip = true }
+        for s in Config.slots { if let a = p.actions[s.key] { c[keyPath: s.path] = a } }
         if uses(["swipeLeft", "swipeRight"]) { c.bottomSlide = .off }
         if uses(["topSwipeLeft", "topSwipeRight"]) { c.topSlide = .off }
         if p.pause { c.enabled = false }
         return c
+    }
+
+    /// Names of the apps and websites with gestures on a strip (`Config.bottomStripKeys`…).
+    func profilesUsing(_ keys: [String]) -> [String] {
+        profiles.filter { p in keys.contains { (p.actions[$0]?.type ?? .none) != .none } }.map(\.name)
     }
 
     func profile(for bundleID: String?) -> AppProfile? {
