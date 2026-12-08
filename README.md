@@ -175,6 +175,11 @@ everything else stays the same; the minus button puts the usual one back. Switch
 all gestures** for apps where you never want them (games, drawing apps). The overlay shows the
 gestures in effect for the app in front.
 
+**Add App… → Chrome & Edge** sets up tab switching in one go: in Google Chrome and Microsoft
+Edge, swipe right on the bottom strip for the next tab (⌃⇥) and left for the previous one
+(⌃⇧⇥). A website's own gestures win over the browser's, so on YouTube the same swipes still
+skip.
+
 **Add Website…** does the same for a site in the browser (Safari, Chrome, Arc, Brave, Edge,
 Vivaldi, Opera, Firefox), including its subdomains. **YouTube** sets it up in one go: on
 YouTube the bottom strip's swipes skip 10 seconds forward and back and a tap plays or pauses

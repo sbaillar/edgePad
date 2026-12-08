@@ -19,7 +19,11 @@ struct AppsTab: View {
                     Text(model.config.profiles.isEmpty ? "None yet" : "\(model.config.profiles.count) set up")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Add App…") { addApp() }
+                    Menu("Add App…") {
+                        Button("Chrome & Edge: switch tabs with the bottom strip") { addBrowserTabs() }
+                        Button("Other App…") { addApp() }
+                    }
+                    .fixedSize()
                     Menu("Add Website…") {
                         Button("YouTube: skip and play with the bottom strip") { addYouTube() }
                         Button("Other Website…") { addSite() }
@@ -64,6 +68,19 @@ struct AppsTab: View {
         model.config.profiles[i].actions["swipeRight"] = Action(type: .plugin, value: "youtube/forward")
         model.config.profiles[i].actions["swipeLeft"] = Action(type: .plugin, value: "youtube/back")
         model.config.profiles[i].actions["tap"] = Action(type: .plugin, value: "youtube/playPause")
+    }
+
+    /// Chrome and Edge (whichever are installed): swipe right / left on the bottom strip
+    /// goes to the next / previous tab. A website's own gestures (e.g. YouTube) still win.
+    private func addBrowserTabs() {
+        let browsers = [("com.google.Chrome", "Google Chrome"), ("com.microsoft.edgemac", "Microsoft Edge")]
+        let installed = browsers.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.0) != nil }
+        for (id, name) in installed.isEmpty ? browsers : installed {
+            if model.config.profile(for: id) == nil { model.config.profiles.append(AppProfile(bundleID: id, name: name)) }
+            guard let i = model.config.profiles.firstIndex(where: { $0.bundleID == id }) else { continue }
+            model.config.profiles[i].actions["swipeRight"] = Action(type: .keys, value: "ctrl+tab")
+            model.config.profiles[i].actions["swipeLeft"] = Action(type: .keys, value: "ctrl+shift+tab")
+        }
     }
 
     private func addApp() {

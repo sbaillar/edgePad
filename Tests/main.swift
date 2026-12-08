@@ -151,6 +151,14 @@ import AppKit
         pad.swipe(y: 0.05, from: 0.4, by: 0.12)
         wait(0.5)
         check(fired() == ["skip"], "swipe runs the website's gesture (\(fired()))")
+
+        var chrome = AppProfile(bundleID: "com.google.Chrome", name: "Google Chrome")
+        chrome.actions["swipeRight"] = note("tab")
+        c.profiles = [chrome, yt]
+        let (_, pad2) = fresh(c.applying(c.profile(for: "com.google.Chrome")!).applying(c.siteProfile(host: "www.youtube.com")!))
+        pad2.swipe(y: 0.05, from: 0.4, by: 0.12)
+        wait(0.5)
+        check(fired() == ["skip"], "on YouTube the website's gesture beats the browser's (\(fired()))")
     }
 
     static func configFile() {
