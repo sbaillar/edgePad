@@ -4,7 +4,7 @@ cask "edgepad" do
 
   url "https://github.com/sbaillar/edgePad/releases/download/v#{version}/EdgePad-#{version}.zip"
   name "EdgePad"
-  desc "Trackpad edge gestures: volume, brightness, media, mic mute and meeting controls"
+  desc "Trackpad gestures on its edges, strips and corners, per app and website"
   homepage "https://github.com/sbaillar/edgePad"
 
   livecheck do

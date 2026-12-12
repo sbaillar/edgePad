@@ -2,7 +2,9 @@
 
 <img src="docs/icon.png" width="96" align="right" alt="EdgePad icon">
 
-A menu-bar app that turns the trackpad edges into controls (a personal take on TrackEdge):
+A macOS menu-bar app that turns your trackpad into a control surface: slide along its edges, swipe
+and tap its strips, tap or hold its corners, or tap with several fingers, and have any of it
+do something different in each app or website:
 
 | Where | Gesture | Does |
 |---|---|---|
@@ -20,7 +22,7 @@ installed from this repo's catalog (ChatGPT, Teams, Zoom, Slack, Google Meet, Sp
 Home Assistant, System, Windows & Desktop, Screenshots, Browser, VS Code & Cursor, Ghostty, Finder)
 or made in the built-in editor.
 
-- A gesture only starts when **one** finger lands **inside** an edge strip. Two fingers, a
+- A gesture only starts when **one** finger lands **inside** a zone. Two fingers, a
   sideways move on a side edge, or a physical click give the touch back to macOS.
 - Hold **Shift+Option** while sliding for fine (1%) steps.
 - The pointer freezes during a slide and returns to where it was.
@@ -37,11 +39,15 @@ or made in the built-in editor.
 
 Settings (menu bar icon → **Settings…**, or open EdgePad again while it runs):
 
-| Gestures: Bottom Strip | Gestures: Corners |
+| Gestures: Side Edges | Gestures: Bottom Strip |
 |---|---|
-| ![Gestures: the trackpad picture with the bottom strip selected, apps-only, with quick set-ups](docs/settings-gestures.png) | ![Gestures: corner size, Claude and ChatGPT corner set-ups, and each corner's tap, double-tap and hold](docs/settings-corners.png) |
-| **Feel** | **General** |
-| ![Feel: sensitivity, press-and-hold delay, palm rejection, haptic feedback](docs/settings-feel.png) | ![General: on/off, login, overlay, automatic updates, permissions, backup](docs/settings-general.png) |
+| ![Gestures: the trackpad picture with every zone labelled; the side edges selected, with what each controls and its width](docs/settings-gestures.png) | ![Gestures: the bottom strip, on only in the apps and websites set up for it, with quick set-ups](docs/settings-bottom.png) |
+| **Gestures: Corners** | **Apps & Websites** |
+| ![Gestures: corner size, Claude and ChatGPT corner set-ups, and each corner's tap, double-tap and hold](docs/settings-corners.png) | ![Apps & Websites: pausing in full screen, and gestures for Google Chrome, Safari and YouTube](docs/settings-apps.png) |
+| **Plugins** | **Feel** |
+| ![Plugins: installed plugins and the catalog by category](docs/settings-plugins.png) | ![Feel: sensitivity, press-and-hold delay, palm rejection, haptic feedback](docs/settings-feel.png) |
+| **General** | |
+| ![General: on/off, login, overlay, automatic updates, permissions, backup](docs/settings-general.png) | |
 
 ## Install
 
@@ -114,9 +120,10 @@ Each of the four corners has three slots: **tap**, **double-tap** and **press an
 
 - With only a tap set, it runs at once. With both a tap and a double-tap set, a single tap
   waits 0.4 s to be sure no second tap is coming.
-- Press and hold starts after you keep still for 0.35 s and ends when you lift.
+- Press and hold starts once you keep still for the **Press and hold after** delay (Feel, 0.5 s
+  by default) and ends when you lift.
 - A corner with every slot set to Nothing is ordinary trackpad.
-- **Bottom corners** (new in 0.8) take over from the bottom strip and side edge only where
+- **Bottom corners** take over from the bottom strip and side edge only where
   they overlap, and only once they have an action. Touches just after typing are ignored,
   so a resting palm won't set them off.
 - **Corner size** is on Gestures → Corners; corners are square on the pad.
@@ -154,7 +161,7 @@ Like a Stream Deck button, for any press-and-hold slot:
 
 ### Haptic feedback
 
-Force Touch trackpads only. Under General, choose feedback separately for volume/brightness
+Force Touch trackpads only. Under **Feel**, choose feedback separately for volume/brightness
 steps, media controls, and plugins and other actions, plus a strength from 1 to 10. EdgePad
 drives the trackpad's haptic motor directly, so it can click harder than macOS's own
 feedback. You only feel it while a finger is on the pad: drag the Strength slider with the
@@ -162,8 +169,8 @@ trackpad to feel each level.
 
 ### Sliding along a strip
 
-A strip normally has one action for a swipe each way. Set **Sliding along it** (Strips &
-Corners) to any side-edge control instead, and sliding steps through it like the side edges
+A strip normally has one action for a swipe each way. Set **Sliding along it** (Gestures →
+Bottom Strip or Top Strip) to any side-edge control instead, and sliding steps through it like the side edges
 do: right is up, left is down. **Browser Tabs** fills in ⌃⇥ / ⌃⇧⇥, so sliding along the top
 strip moves through tabs; volume, brightness, Shortcuts and commands work too.
 
@@ -201,7 +208,7 @@ Space, like a desktop widget: visible where no window covers it), or to hide the
 ### Pausing
 
 **⌃⌥⌘P** pauses or resumes every gesture (also **Gestures On** in the menu and **Gestures on** under General), with an
-on-screen notice. Apps → **Pause gestures while an app is full screen** does it by itself
+on-screen notice. Apps & Websites → **Pause gestures while an app is full screen** does it by itself
 for games, presentations and videos.
 
 ### Backing up settings
