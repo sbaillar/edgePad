@@ -112,6 +112,8 @@ struct AppProfile: Codable, Equatable, Identifiable {
     var pause = false
     /// Replacement actions, by slot (`Config.slots` key).
     var actions: [String: Action] = [:]
+    /// Replacement slides for the side edges and strips, by `Config.slideSlots` key.
+    var slides: [String: SlideControl] = [:]
     var id: String { bundleID }
 
     init(bundleID: String, name: String) { self.bundleID = bundleID; self.name = name }
@@ -122,6 +124,12 @@ struct AppProfile: Codable, Equatable, Identifiable {
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? bundleID
         pause = (try? c.decodeIfPresent(Bool.self, forKey: .pause)) ?? false
         actions = (try? c.decodeIfPresent([String: Action].self, forKey: .actions)) ?? [:]
+        slides = (try? c.decodeIfPresent([String: SlideControl].self, forKey: .slides)) ?? [:]
+    }
+
+    /// Whether this app gives the strip with these action slots (and slide slot) a gesture.
+    func uses(_ keys: [String], slide: String) -> Bool {
+        keys.contains { (actions[$0]?.type ?? .none) != .none } || (slides[slide].map { $0.kind != .none } ?? false)
     }
 }
 
@@ -181,6 +189,18 @@ struct Config: Codable, Equatable {
     var threeFingerDoubleTap = Action.none
     var fourFingerTap = Action.none
     var fourFingerDoubleTap = Action.none
+    // A quick flick along a side edge (a slow slide still steps its control).
+    var leftFlickUp = Action.none
+    var leftFlickDown = Action.none
+    var rightFlickUp = Action.none
+    var rightFlickDown = Action.none
+    // Dragging in from a corner towards the middle.
+    var topLeftDrag = Action.none
+    var topRightDrag = Action.none
+    var bottomLeftDrag = Action.none
+    var bottomRightDrag = Action.none
+    /// A sound with each step and action, for trackpads without haptics (or as well).
+    var sound = false
     // Sliding along a strip: Nothing keeps the swipes; anything else steps like a side edge.
     var bottomSlide = SlideControl.off
     var topSlide = SlideControl.off
@@ -246,6 +266,15 @@ struct Config: Codable, Equatable {
         threeFingerDoubleTap = get(.threeFingerDoubleTap, d.threeFingerDoubleTap)
         fourFingerTap = get(.fourFingerTap, d.fourFingerTap)
         fourFingerDoubleTap = get(.fourFingerDoubleTap, d.fourFingerDoubleTap)
+        leftFlickUp = get(.leftFlickUp, d.leftFlickUp)
+        leftFlickDown = get(.leftFlickDown, d.leftFlickDown)
+        rightFlickUp = get(.rightFlickUp, d.rightFlickUp)
+        rightFlickDown = get(.rightFlickDown, d.rightFlickDown)
+        topLeftDrag = get(.topLeftDrag, d.topLeftDrag)
+        topRightDrag = get(.topRightDrag, d.topRightDrag)
+        bottomLeftDrag = get(.bottomLeftDrag, d.bottomLeftDrag)
+        bottomRightDrag = get(.bottomRightDrag, d.bottomRightDrag)
+        sound = get(.sound, d.sound)
         bottomSlide = get(.bottomSlide, d.bottomSlide)
         topSlide = get(.topSlide, d.topSlide)
         profiles = get(.profiles, d.profiles)
@@ -265,6 +294,16 @@ struct Config: Codable, Equatable {
         ("bottomRightTap", "Bottom right: tap", \.bottomRightTap), ("bottomRight", "Bottom right: double-tap", \.bottomRight), ("bottomRightHold", "Bottom right: press and hold", \.bottomRightHold),
         ("threeFingerTap", "Three-finger tap", \.threeFingerTap), ("threeFingerDoubleTap", "Three-finger double-tap", \.threeFingerDoubleTap),
         ("fourFingerTap", "Four-finger tap", \.fourFingerTap), ("fourFingerDoubleTap", "Four-finger double-tap", \.fourFingerDoubleTap),
+        ("rightFlickUp", "Right edge: flick up", \.rightFlickUp), ("rightFlickDown", "Right edge: flick down", \.rightFlickDown),
+        ("leftFlickUp", "Left edge: flick up", \.leftFlickUp), ("leftFlickDown", "Left edge: flick down", \.leftFlickDown),
+        ("topLeftDrag", "Top left: drag in", \.topLeftDrag), ("topRightDrag", "Top right: drag in", \.topRightDrag),
+        ("bottomLeftDrag", "Bottom left: drag in", \.bottomLeftDrag), ("bottomRightDrag", "Bottom right: drag in", \.bottomRightDrag),
+    ]
+
+    /// The slides an app or website can change, by name.
+    static let slideSlots: [(key: String, title: String, path: WritableKeyPath<Config, SlideControl>)] = [
+        ("rightEdge", "Right edge: slide", \.rightEdge), ("leftEdge", "Left edge: slide", \.leftEdge),
+        ("bottomSlide", "Bottom strip: slide along it", \.bottomSlide), ("topSlide", "Top strip: slide along it", \.topSlide),
     ]
 
     static let bottomStripKeys = ["swipeLeft", "swipeRight", "tap", "bottomHold"]
@@ -273,23 +312,32 @@ struct Config: Codable, Equatable {
     /// The config with an app's gestures in place of the usual ones (or paused). A strip the
     /// app gives a gesture is switched on while it's in front; if the strip is off everywhere
     /// else, only the app's gestures run on it (the usual tap doesn't sneak in). The app's
-    /// swipes take over from sliding along it.
+    /// swipes take over from sliding along it, unless it sets its own slide.
     func applying(_ p: AppProfile) -> Config {
         var c = self
-        func uses(_ keys: [String]) -> Bool { keys.contains { (p.actions[$0]?.type ?? .none) != .none } }
         func clear(_ keys: [String]) { for s in Config.slots where keys.contains(s.key) { c[keyPath: s.path] = .none } }
-        if uses(Config.bottomStripKeys) && !c.mediaStrip { clear(Config.bottomStripKeys); c.bottomSlide = .off; c.mediaStrip = true }
-        if uses(Config.topStripKeys) && !c.topStrip { clear(Config.topStripKeys); c.topSlide = .off; c.topStrip = true }
+        func swipes(_ keys: [String]) -> Bool { keys.contains { (p.actions[$0]?.type ?? .none) != .none } }
+        if p.uses(Config.bottomStripKeys, slide: "bottomSlide") && !c.mediaStrip { clear(Config.bottomStripKeys); c.bottomSlide = .off; c.mediaStrip = true }
+        if p.uses(Config.topStripKeys, slide: "topSlide") && !c.topStrip { clear(Config.topStripKeys); c.topSlide = .off; c.topStrip = true }
         for s in Config.slots { if let a = p.actions[s.key] { c[keyPath: s.path] = a } }
-        if uses(["swipeLeft", "swipeRight"]) { c.bottomSlide = .off }
-        if uses(["topSwipeLeft", "topSwipeRight"]) { c.topSlide = .off }
+        if swipes(["swipeLeft", "swipeRight"]) { c.bottomSlide = .off }
+        if swipes(["topSwipeLeft", "topSwipeRight"]) { c.topSlide = .off }
+        for s in Config.slideSlots { if let v = p.slides[s.key] { c[keyPath: s.path] = v } }
         if p.pause { c.enabled = false }
         return c
     }
 
-    /// Names of the apps and websites with gestures on a strip (`Config.bottomStripKeys`…).
+    /// Names of the apps and websites with gestures on a strip (`Config.bottomStripKeys` or
+    /// `topStripKeys`), counting a slide along it.
     func profilesUsing(_ keys: [String]) -> [String] {
-        profiles.filter { p in keys.contains { (p.actions[$0]?.type ?? .none) != .none } }.map(\.name)
+        let slide = keys == Config.topStripKeys ? "topSlide" : "bottomSlide"
+        return profiles.filter { $0.uses(keys, slide: slide) }.map(\.name)
+    }
+
+    /// A side edge is a zone if it slides something or has a flick.
+    func edgeUsed(left: Bool) -> Bool {
+        (left ? leftEdge : rightEdge).kind != .none
+            || [left ? leftFlickUp : rightFlickUp, left ? leftFlickDown : rightFlickDown].contains { $0.type != .none }
     }
 
     func profile(for bundleID: String?) -> AppProfile? {
@@ -305,25 +353,28 @@ struct Config: Codable, Equatable {
         \.topLeft, \.topRight, \.topLeftTap, \.topRightTap, \.topLeftHold, \.topRightHold,
         \.bottomLeft, \.bottomRight, \.bottomLeftTap, \.bottomRightTap, \.bottomLeftHold, \.bottomRightHold,
         \.threeFingerTap, \.threeFingerDoubleTap, \.fourFingerTap, \.fourFingerDoubleTap,
+        \.rightFlickUp, \.rightFlickDown, \.leftFlickUp, \.leftFlickDown,
+        \.topLeftDrag, \.topRightDrag, \.bottomLeftDrag, \.bottomRightDrag,
     ]
     static let corners = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
 
     /// A corner's tap, double-tap and press-and-hold slots, by name ("topLeft", "bottomRight", …).
     static func cornerPaths(_ name: String) -> (tap: WritableKeyPath<Config, Action>,
                                                 double: WritableKeyPath<Config, Action>,
-                                                hold: WritableKeyPath<Config, Action>) {
+                                                hold: WritableKeyPath<Config, Action>,
+                                                drag: WritableKeyPath<Config, Action>) {
         switch name {
-        case "topLeft": (\.topLeftTap, \.topLeft, \.topLeftHold)
-        case "topRight": (\.topRightTap, \.topRight, \.topRightHold)
-        case "bottomLeft": (\.bottomLeftTap, \.bottomLeft, \.bottomLeftHold)
-        default: (\.bottomRightTap, \.bottomRight, \.bottomRightHold)
+        case "topLeft": (\.topLeftTap, \.topLeft, \.topLeftHold, \.topLeftDrag)
+        case "topRight": (\.topRightTap, \.topRight, \.topRightHold, \.topRightDrag)
+        case "bottomLeft": (\.bottomLeftTap, \.bottomLeft, \.bottomLeftHold, \.bottomLeftDrag)
+        default: (\.bottomRightTap, \.bottomRight, \.bottomRightHold, \.bottomRightDrag)
         }
     }
 
     /// Whether any of a corner's gestures is set; an unset corner is ordinary trackpad.
     func cornerUsed(_ name: String) -> Bool {
         let p = Config.cornerPaths(name)
-        return [self[keyPath: p.tap], self[keyPath: p.double], self[keyPath: p.hold]].contains { $0.type != .none }
+        return [self[keyPath: p.tap], self[keyPath: p.double], self[keyPath: p.hold], self[keyPath: p.drag]].contains { $0.type != .none }
     }
 
     static func clampZone(_ v: Double) -> Double { min(max(v, zoneRange.lowerBound), zoneRange.upperBound) }

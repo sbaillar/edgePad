@@ -12,11 +12,14 @@ final class LiveTouch: ObservableObject {
 private struct LiveDiagram: View {
     let config: Config
     @ObservedObject var live: LiveTouch
+    @ObservedObject var activity: Activity = .shared
     var selected: String?
+    var showMap = false
     var onSelect: ((CGPoint, Double) -> Void)?
     var body: some View {
         TrackpadDiagram(config: config, touch: live.touch, aspect: live.aspect, selected: selected, showOff: true,
-                        stripApps: config.profilesUsing(Config.bottomStripKeys), onSelect: { onSelect?($0, live.aspect) })
+                        stripApps: config.profilesUsing(Config.bottomStripKeys), points: showMap ? activity.points : [],
+                        onSelect: { onSelect?($0, live.aspect) })
     }
 }
 
@@ -92,6 +95,7 @@ struct SettingsView: View {
 private struct GesturesTab: View {
     @ObservedObject var model: SettingsModel
     @AppStorage("gesturesArea") private var area = "edges"
+    @AppStorage("showTouchMap") private var showMap = false
     @AppStorage("settingsTab") private var tab = "gestures"
 
     static let areas = [("edges", "Side Edges"), ("bottom", "Bottom Strip"), ("top", "Top Strip"),
@@ -99,7 +103,7 @@ private struct GesturesTab: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            LiveDiagram(config: model.config, live: model.live, selected: area) { p, aspect in
+            LiveDiagram(config: model.config, live: model.live, selected: area, showMap: showMap) { p, aspect in
                 area = Self.area(at: p, model.config, aspect: aspect)
             }
             .frame(height: 200)
@@ -109,8 +113,14 @@ private struct GesturesTab: View {
                 ForEach(Self.areas, id: \.0) { Text($0.1).tag($0.0) }
             }
             .pickerStyle(.segmented).labelsHidden()
-            Text("Click a zone to change it. Touch your trackpad to see which zone a finger lands in.")
-                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text("Click a zone to change it. Touch your trackpad to see which zone a finger lands in.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Toggle("Touch map", isOn: $showMap).toggleStyle(.checkbox).font(.caption)
+                    .help("Dots where your recent gestures started (green) and where touches were ignored as palms or typing (orange)")
+            }
+            .padding(.horizontal, 20)
             Form {
                 switch area {
                 case "bottom": bottom
@@ -137,17 +147,21 @@ private struct GesturesTab: View {
     @ViewBuilder private var edges: some View {
         Section("Right edge: slide up and down") {
             SlideControlEditor(control: $model.config.rightEdge, model: model)
-            if model.config.rightEdge.kind != .none { zoneSlider("Width", $model.config.rightWidth) }
+            ActionEditor(title: "Flick up", action: $model.config.rightFlickUp, model: model)
+            ActionEditor(title: "Flick down", action: $model.config.rightFlickDown, model: model)
+            if model.config.edgeUsed(left: false) { zoneSlider("Width", $model.config.rightWidth) }
         }
         Section("Left edge: slide up and down") {
             SlideControlEditor(control: $model.config.leftEdge, model: model)
-            if model.config.leftEdge.kind != .none { zoneSlider("Width", $model.config.leftWidth) }
+            ActionEditor(title: "Flick up", action: $model.config.leftFlickUp, model: model)
+            ActionEditor(title: "Flick down", action: $model.config.leftFlickDown, model: model)
+            if model.config.edgeUsed(left: true) { zoneSlider("Width", $model.config.leftWidth) }
         }
         Section {
             Toggle("Slides only start in the bottom quarter", isOn: $model.config.bottomQuarterOnly)
             Button("Swap Left and Right") { swap(&model.config.leftEdge, &model.config.rightEdge) }
         } footer: {
-            Text("Hold Shift+Option while sliding for finer steps.").font(.caption).foregroundStyle(.secondary)
+            Text("A flick is a quick stroke of a centimetre or so, lifted at once; slower slides still step. With a flick set, an edge waits a fifth of a second before it starts stepping. Hold Shift+Option while sliding for finer steps.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -184,8 +198,7 @@ private struct GesturesTab: View {
         }
         if !model.config.mediaStrip {
             Section("Quick set-up") {
-                LabeledContent("Browsers: swipe to switch tabs") { Button("Add") { model.addBrowserTabs() } }
-                LabeledContent("YouTube: swipe to skip, tap to play or pause") { Button("Add") { model.addYouTube() } }
+                ForEach(Preset.all.filter { $0.usesBottomStrip && $0.available }) { PresetRow(model: model, preset: $0) }
                 LabeledContent("Another app or website") { Button("Apps & Websites…") { tab = "apps" } }
             }
         }
@@ -224,11 +237,12 @@ private struct GesturesTab: View {
                 ActionEditor(title: "Tap", action: $model.config[dynamicMember: p.tap], model: model)
                 ActionEditor(title: "Double-tap", action: $model.config[dynamicMember: p.double], model: model)
                 ActionEditor(title: "Press and hold", action: $model.config[dynamicMember: p.hold], model: model, hold: true)
+                ActionEditor(title: "Drag in", action: $model.config[dynamicMember: p.drag], model: model)
             } header: {
                 Text(Config.cornerTitle(name))
             } footer: {
                 if name == Config.corners.last {
-                    Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts once you've kept still for the Press and hold delay (Feel tab) and ends when you lift. A corner with everything set to Nothing works as normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap.")
+                    Text("With a tap and a double-tap set, a single tap waits 0.4 s to be sure it isn't a double-tap. Press and hold starts once you've kept still for the Press and hold delay (Feel tab) and ends when you lift. Drag in: start in the corner and drag a centimetre towards the middle (e.g. a window action from the System plugin). A corner with everything set to Nothing works as normal trackpad. Bottom corners take over from the bottom strip and side edges where they overlap.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -311,6 +325,7 @@ private struct FeelTab: View {
             PalmSection(config: $model.config, live: model.live)
             HapticSection(model: model)
             RecentSection(activity: .shared)
+            UsageSection(activity: .shared, config: model.config)
         }
         .formStyle(.grouped)
         .onAppear { model.liveViewer(true) }
@@ -334,8 +349,10 @@ private struct HapticSection: View {
                 }
             }
             .onChange(of: model.config.hapticStrength) { _, level in Haptics.tick(nil, strength: level) }
-        } header: { Text("Haptic feedback") } footer: {
-            Text("Force Touch trackpads only, and only felt while a finger is on the pad: drag the Strength slider with the trackpad to feel each level.")
+            Toggle("Play a sound with each step and action", isOn: $model.config.sound)
+                .onChange(of: model.config.sound) { _, on in if on { Sounds.play("Pop", volume: 0.5) } }
+        } header: { Text("Feedback") } footer: {
+            Text("Haptics need a Force Touch trackpad and are only felt while a finger is on the pad: drag the Strength slider with the trackpad to feel each level. The sound works with any trackpad.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -351,6 +368,8 @@ struct TrackpadDiagram: View {
     var selected: String?
     var showOff = false
     var stripApps: [String] = []
+    /// The touch map: where gestures started (green) and touches were ignored (orange).
+    var points: [Activity.Point] = []
     var onSelect: ((CGPoint) -> Void)?
 
     var body: some View {
@@ -371,13 +390,13 @@ struct TrackpadDiagram: View {
                 let top = config.topStrip ? 1 - config.topHeight : 1.0
                 let leftTop = config.bottomQuarterOnly ? max(0.25, leftBottom) : top
                 let rightTop = config.bottomQuarterOnly ? max(0.25, rightBottom) : top
-                if config.leftEdge.kind != .none || showOff {
+                if config.edgeUsed(left: true) || showOff {
                     zone(.blue, x: 0, y: leftBottom, w: config.leftWidth, h: leftTop - leftBottom, W: W, H: H,
-                         label: config.leftEdge.kind == .none ? "Off" : short(config.leftEdge), area: "edges", off: config.leftEdge.kind == .none)
+                         label: edgeLabel(left: true), area: "edges", off: !config.edgeUsed(left: true))
                 }
-                if config.rightEdge.kind != .none || showOff {
+                if config.edgeUsed(left: false) || showOff {
                     zone(.green, x: 1 - config.rightWidth, y: rightBottom, w: config.rightWidth, h: rightTop - rightBottom,
-                         W: W, H: H, label: config.rightEdge.kind == .none ? "Off" : short(config.rightEdge), area: "edges", off: config.rightEdge.kind == .none)
+                         W: W, H: H, label: edgeLabel(left: false), area: "edges", off: !config.edgeUsed(left: false))
                 }
                 if config.mediaStrip {
                     zone(.orange, x: stripX, y: 0, w: config.bottomWidth, h: config.bottomHeight, W: W, H: H,
@@ -396,11 +415,16 @@ struct TrackpadDiagram: View {
                 let ch = config.cornerSize * aspect
                 ForEach(Config.corners, id: \.self) { name in
                     let p = Config.cornerPaths(name)
-                    let label = cornerLabel(tap: config[keyPath: p.tap], double: config[keyPath: p.double], hold: config[keyPath: p.hold])
+                    let label = cornerLabel(tap: config[keyPath: p.tap], double: config[keyPath: p.double], hold: config[keyPath: p.hold],
+                                            drag: config[keyPath: p.drag])
                     if label != nil || showOff {
                         zone(.purple, x: name.hasSuffix("Left") ? 0 : 1 - config.cornerSize, y: name.hasPrefix("top") ? 1 - ch : 0,
                              w: config.cornerSize, h: ch, W: W, H: H, label: label ?? "", area: "corners", off: label == nil)
                     }
+                }
+                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
+                    Circle().fill((p.ignored ? Color.orange : .green).opacity(0.55)).frame(width: 6, height: 6)
+                        .position(x: p.x * W, y: (1 - p.y) * H)
                 }
                 if let t = touch {
                     let z = GestureEngine.zone(config, nx: t.x, ny: t.y, aspect: aspect)
@@ -443,8 +467,16 @@ struct TrackpadDiagram: View {
 
     /// Short lines for a small box. When the actions come from one plugin, its name heads the
     /// box once ("Claude / Tap: Ask / 2×: New Chat / Hold: Dictate").
-    private func cornerLabel(tap: Action, double: Action, hold: Action) -> String? {
-        let lines = [("Tap", tap), ("2×", double), ("Hold", hold)].filter { $0.1.type != .none }
+    private func edgeLabel(left: Bool) -> String {
+        let edge = left ? config.leftEdge : config.rightEdge
+        let flicks = [left ? config.leftFlickUp : config.rightFlickUp, left ? config.leftFlickDown : config.rightFlickDown]
+            .contains { $0.type != .none }
+        if edge.kind == .none { return flicks ? "Flicks" : "Off" }
+        return short(edge) + (flicks ? " · flicks" : "")
+    }
+
+    private func cornerLabel(tap: Action, double: Action, hold: Action, drag: Action = .none) -> String? {
+        let lines = [("Tap", tap), ("2×", double), ("Hold", hold), ("In", drag)].filter { $0.1.type != .none }
         if lines.isEmpty { return nil }
         let owners = Set(lines.compactMap { $0.1.type == .plugin ? Plugins.resolve($0.1.value)?.0.name : nil })
         let owner = owners.count == 1 ? owners.first : nil
@@ -479,7 +511,7 @@ struct TrackpadDiagram: View {
     }
 }
 
-private struct SlideControlEditor: View {
+struct SlideControlEditor: View {
     @Binding var control: SlideControl
     @ObservedObject var model: SettingsModel
     /// A strip: slides left and right, and Nothing means "swipes" instead.
@@ -862,7 +894,6 @@ private struct UpdateRow: View {
 
 private struct GeneralTab: View {
     @ObservedObject var model: SettingsModel
-    @State private var playingTune = false
     var body: some View {
         Form {
             Section {
@@ -897,21 +928,7 @@ private struct GeneralTab: View {
                     }
                 }
             }
-            Section {
-                LabeledContent {
-                    Button(playingTune ? "Playing…" : "Play") {
-                        playingTune = true
-                        Haptics.playTune { playingTune = false }
-                    }
-                    .disabled(playingTune)
-                } label: {
-                    Label("Play Music", systemImage: playingTune ? "music.note.list" : "music.note")
-                        .symbolEffect(.pulse, isActive: playingTune)
-                }
-            } footer: {
-                Text("A 15-second spy theme on the trackpad's motor. Rest a finger on the pad to feel it.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            MusicSection()
         }
         .formStyle(.grouped)
     }
@@ -943,6 +960,7 @@ private struct PalmSection: View {
                 }
             }
             LabeledContent("Last touch") { readout }
+            PalmSuggestion(activity: .shared, config: $config)
             Button("Reset Palm Rejection") {
                 let d = Config()
                 config.typingPause = d.typingPause; config.palmLimit = d.palmLimit; config.holdDelay = d.holdDelay
@@ -970,6 +988,54 @@ private struct PalmSection: View {
             }
         } else {
             Text("Learning your finger size: slide the volume a few times").foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// A lower palm limit, when your recent finger touches leave room for one.
+private struct PalmSuggestion: View {
+    @ObservedObject var activity: Activity
+    @Binding var config: Config
+    var body: some View {
+        if let s = activity.suggestedPalmLimit(current: config.palmLimit) {
+            LabeledContent {
+                Button("Use \(String(format: "%.1f×", s.limit))") { config.palmLimit = s.limit }
+            } label: {
+                Text("Suggested limit: \(String(format: "%.1f×", s.limit))")
+                Text("Your recent finger touches measured up to \(String(format: "%.1f×", s.fingers)), so a lower limit still lets them through and catches more palms.")
+            }
+        }
+    }
+}
+
+/// How often each gesture has run, and the ones set up but never used.
+private struct UsageSection: View {
+    @ObservedObject var activity: Activity
+    let config: Config
+    @State private var showAll = false
+
+    var body: some View {
+        let used = activity.usage.sorted { $0.value > $1.value }
+        let unused = config.gestureNames.filter { activity.usage[$0] == nil }
+        Section {
+            if used.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
+            ForEach(Array((showAll ? used : Array(used.prefix(6))).enumerated()), id: \.offset) { _, u in
+                LabeledContent(u.key) { Text("\(u.value)×").monospacedDigit().foregroundStyle(.secondary) }
+            }
+            if used.count > 6 { Button(showAll ? "Show Fewer" : "Show All \(used.count)") { showAll.toggle() }.buttonStyle(.link) }
+            if !unused.isEmpty {
+                LabeledContent("Set up, not used yet") {
+                    Text(unused.joined(separator: "\n")).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Clear Touch Map") { activity.clearMap() }.disabled(activity.points.isEmpty)
+                Button("Reset Counts") { activity.clearUsage() }.disabled(activity.usage.isEmpty)
+            }
+        } header: { Text("Usage") } footer: {
+            Text("Counted on this Mac since you installed 0.15. Gestures you never use are good candidates to change; the touch map (Gestures tab) shows where your touches land.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -1033,6 +1099,40 @@ private struct RecentSection: View {
             }
         } header: { Text("Recent gestures") } footer: {
             Text("If something goes off by itself, it's listed here with the zone and how big the touch was. An ignored touch at a size near the palm limit means the limit is about right; a palm that ran something means it could go lower.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The easter egg: tunes on the trackpad, with carols at Christmas.
+private struct MusicSection: View {
+    @State private var playing = false
+    @State private var tune = Tune.available[0]
+    @AppStorage("tuneAloud") private var aloud = true
+
+    var body: some View {
+        Section {
+            LabeledContent {
+                HStack {
+                    if Tune.available.count > 1 {
+                        Picker("", selection: $tune) { ForEach(Tune.available) { Text($0.title).tag($0) } }
+                            .labelsHidden().fixedSize()
+                    }
+                    Button(playing ? "Playing…" : "Play") {
+                        playing = true
+                        Haptics.playTune(tune, aloud: aloud) { playing = false }
+                    }
+                    .disabled(playing)
+                }
+            } label: {
+                Label("Play Music", systemImage: playing ? "music.note.list" : "music.note")
+                    .symbolEffect(.pulse, isActive: playing)
+            }
+            if tune.hasMelody { Toggle("Play the melody out loud too", isOn: $aloud) }
+        } footer: {
+            Text(tune.hasMelody
+                 ? "\(tune.title) on the trackpad's motor, at full strength while it plays. The motor can't play notes, so the pad taps the rhythm and the speakers carry the tune. Rest a finger on the pad to feel it."
+                 : "A 15-second spy theme on the trackpad's motor, at full strength while it plays. Rest a finger on the pad to feel it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

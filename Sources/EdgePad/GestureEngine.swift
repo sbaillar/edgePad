@@ -18,6 +18,7 @@ final class GestureEngine {
         let id: Int32
         let zone: Zone
         let startX: Double, startY: Double, startTime: Double
+        let at: CGPoint                // where it landed, 0…1 (y up), for the touch map
         var lastX: Double, lastY: Double
         var stepY: Double = 0          // y (mm) at the last emitted step
         var stepX: Double = 0          // x (mm) at the last step of a strip slide
@@ -70,13 +71,18 @@ final class GestureEngine {
     // Tunables, in millimetres and seconds.
     private let commitMM = 2.0, abandonMM = 3.0, stepMM = 4.0
     private let swipeMM = 12.0, tapMM = 3.0, tapTime = 0.3, doubleTapGap = 0.4
+    /// A flick: along a side edge this far, lifted within `flickTime`. While an edge has a
+    /// flick set, its slide waits `flickTime` before stepping, so a flick doesn't step too.
+    private let flickMM = 8.0, flickTime = 0.22
+    /// Dragging in from a corner: this far towards the middle.
+    private let dragMM = 10.0
 
     var config: Config {
         get { lock.lock(); defer { lock.unlock() }; return cfg }
         set {
             lock.lock(); cfg = newValue; if !newValue.enabled { endTrack() }; lock.unlock()
             Haptics.steps = newValue.haptics; Haptics.media = newValue.hapticMedia; Haptics.actions = newValue.hapticActions
-            Haptics.strength = newValue.hapticStrength
+            Haptics.strength = newValue.hapticStrength; Haptics.sound = newValue.sound
             Plugins.installedModules = Set(newValue.installedModules)
         }
     }
@@ -115,7 +121,7 @@ final class GestureEngine {
             }
             diag.debug("start \(String(describing: zone), privacy: .public) size \(c.size, format: .fixed(precision: 1))")
             track = Track(device: f.device, id: c.id, zone: zone, startX: c.x, startY: c.y,
-                          startTime: f.time, lastX: c.x, lastY: c.y, lastTime: f.time, size: c.size)
+                          startTime: f.time, at: CGPoint(x: c.nx, y: c.ny), lastX: c.x, lastY: c.y, lastTime: f.time, size: c.size)
             savedCursor = CGEvent(source: nil)?.location
             updateTap()
             return
@@ -134,12 +140,12 @@ final class GestureEngine {
         t.size = max(t.size, c.size)
         if t.held == nil, isPalm(t.size) {                      // it spread: a palm settling, not a finger
             endTrack(String(format: "palm (size %.1f, finger ~%.1f)", t.size, fingerSize)); lastForeign[f.device] = f.time
-            Activity.record(t.zone.title, "Touch", "Ignored: palm", ratio: ratio(t.size), ignored: true); return
+            record(t, "Touch", "Ignored: palm", ignored: true); return
         }
         if t.held == nil,                                       // typing while it's down: a resting palm
            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < f.time - t.startTime {
             endTrack("typing during the touch"); lastForeign[f.device] = f.time
-            Activity.record(t.zone.title, "Touch", "Ignored: typing", ratio: ratio(t.size), ignored: true); return
+            record(t, "Touch", "Ignored: typing", ignored: true); return
         }
         let dx = c.x - t.startX, dy = c.y - t.startY
         t.maxMove = max(t.maxMove, hypot(dx, dy))
@@ -151,7 +157,7 @@ final class GestureEngine {
             track = t
             let device = t.device
             NSLog("EdgePad: hold -> %@", hold.type.rawValue)
-            Activity.record(t.zone.title, "Hold", hold.summary, ratio: ratio(t.size))
+            record(t, "Hold", hold.summary)
             main { Haptics.action(hold, device); Actions.press(hold) }
             return
         }
@@ -165,7 +171,8 @@ final class GestureEngine {
                 if t.maxMove > abandonMM && abs(dx) > abs(dy) { endTrack("moved sideways"); return }   // pointer move
                 if abs(dy) >= commitMM && settled { commit(&t); t.stepY = t.startY }
             }
-            if t.committed { steps(&t, y: c.y) }
+            let waitForFlick = hasFlick(t.zone) && f.time - t.startTime < flickTime
+            if t.committed && !waitForFlick { steps(&t, y: c.y) }
         case .bottom, .top:
             if !t.committed {
                 if abs(dy) > 6 && abs(dy) > abs(dx) { endTrack("moved off the strip"); return }             // pointer move off the strip
@@ -180,8 +187,16 @@ final class GestureEngine {
                 let action = dx > 0 ? (top ? cfg.topSwipeRight : cfg.swipeRight) : (top ? cfg.topSwipeLeft : cfg.swipeLeft)
                 fire(action, t, dx > 0 ? "Swipe right" : "Swipe left")
             }
-        case .corner:
-            if t.maxMove > tapMM * 1.5 { endTrack("corner touch moved"); return }
+        case .corner(let name):
+            let drag = cfg[keyPath: Config.cornerPaths(name).drag]
+            // Towards the middle of the pad: right from a left corner, up from a bottom one.
+            let inward = ((name.hasSuffix("Left") ? dx : -dx) + (name.hasPrefix("bottom") ? dy : -dy)) / 2.0.squareRoot()
+            if drag.type != .none, t.maxMove > tapMM * 1.5, inward > 0, !t.fired {
+                if !t.committed { commit(&t) }                    // pointer stays put while it drags
+                if inward >= dragMM { t.fired = true; fire(drag, t, "Drag in") }
+            } else if t.maxMove > tapMM * 1.5 && !t.committed {
+                endTrack("corner touch moved"); return
+            }
         }
         track = t
     }
@@ -197,8 +212,8 @@ final class GestureEngine {
         if cfg.topStrip && ny > 1 - cfg.topHeight && abs(nx - 0.5) <= cfg.topWidth / 2 { return .top }
         if cfg.mediaStrip && ny < cfg.bottomHeight && abs(nx - 0.5) <= cfg.bottomWidth / 2 { return .bottom }
         if cfg.bottomQuarterOnly && ny > 0.25 { return nil }
-        if nx < cfg.leftWidth, cfg.leftEdge.kind != .none { return .left }
-        if nx > 1 - cfg.rightWidth, cfg.rightEdge.kind != .none { return .right }
+        if nx < cfg.leftWidth, cfg.edgeUsed(left: true) { return .left }
+        if nx > 1 - cfg.rightWidth, cfg.edgeUsed(left: false) { return .right }
         return nil
     }
 
@@ -269,9 +284,22 @@ final class GestureEngine {
     /// Runs a strip swipe or tap and notes it in Activity.
     private func fire(_ a: Action, _ t: Track, _ gesture: String) {
         guard a.type != .none else { return }
-        Activity.record(t.zone.title, gesture, a.summary, ratio: ratio(t.size))
+        record(t, gesture, a.summary)
         let device = t.device
         main { Haptics.action(a, device); Actions.run(a) }
+    }
+
+    /// Notes a gesture (or an ignored touch) in Activity, with its size and where it landed.
+    private func record(_ t: Track, _ gesture: String, _ what: String, ignored: Bool = false) {
+        Activity.record(t.zone.title, gesture, what, ratio: ratio(t.size), ignored: ignored, at: t.at)
+    }
+
+    private func hasFlick(_ z: Zone) -> Bool {
+        switch z {
+        case .left: cfg.leftFlickUp.type != .none || cfg.leftFlickDown.type != .none
+        case .right: cfg.rightFlickUp.type != .none || cfg.rightFlickDown.type != .none
+        default: false
+        }
     }
 
     /// Touch size as a multiple of your finger, once it's learnt.
@@ -284,6 +312,13 @@ final class GestureEngine {
         let device = t.device
         let stripTap = t.zone == .top ? cfg.topTap : cfg.tap
         switch t.zone {
+        case .left, .right:
+            let dy = t.lastY - t.startY, dx = t.lastX - t.startX
+            guard t.held == nil, hasFlick(t.zone), time - t.startTime < flickTime, abs(dy) >= flickMM, abs(dy) > abs(dx) * 2 else { break }
+            let left = t.zone == .left
+            let a = dy > 0 ? (left ? cfg.leftFlickUp : cfg.rightFlickUp) : (left ? cfg.leftFlickDown : cfg.rightFlickDown)
+            fire(a, t, dy > 0 ? "Flick up" : "Flick down")
+            swallowUntil = CFAbsoluteTimeGetCurrent() + 0.3
         case .bottom, .top:
             guard isTap, stripTap.type != .none else { break }
             diag.notice("tap \(String(describing: t.zone), privacy: .public) size \(t.size, format: .fixed(precision: 1)) finger ~\(self.fingerSize, format: .fixed(precision: 1))")
@@ -297,18 +332,18 @@ final class GestureEngine {
         case .corner(let name) where isTap:
             diag.notice("tap \(name, privacy: .public) size \(t.size, format: .fixed(precision: 1)) finger ~\(self.fingerSize, format: .fixed(precision: 1))")
             learnFinger(t.size)
-            let zone = t.zone.title, r = ratio(t.size)
+            let zone = t.zone.title, r = ratio(t.size), at = t.at
             let paths = Config.cornerPaths(name)
             let double = cfg[keyPath: paths.double], single = cfg[keyPath: paths.tap]
             tapToken += 1
             if let last = lastTap, last.corner == name, time - last.time < doubleTapGap {
                 lastTap = nil                                       // second tap: the pending single is cancelled
                 NSLog("EdgePad: %@ double-tap -> %@", name, double.type.rawValue)
-                Activity.record(zone, "Double-tap", double.summary, ratio: r)
+                Activity.record(zone, "Double-tap", double.summary, ratio: r, at: at)
                 main { Haptics.action(double, device); Actions.run(double) }
             } else if double.type == .none {
                 NSLog("EdgePad: %@ tap -> %@", name, single.type.rawValue)   // no double-tap: no need to wait
-                if single.type != .none { Activity.record(zone, "Tap", single.summary, ratio: r) }
+                if single.type != .none { Activity.record(zone, "Tap", single.summary, ratio: r, at: at) }
                 main { Haptics.action(single, device); Actions.run(single) }
             } else {
                 lastTap = (name, time)
@@ -322,7 +357,7 @@ final class GestureEngine {
                         self.lock.unlock()
                         guard still else { return }
                         NSLog("EdgePad: %@ tap -> %@", name, single.type.rawValue)
-                        Activity.record(zone, "Tap", single.summary, ratio: r)
+                        Activity.record(zone, "Tap", single.summary, ratio: r, at: at)
                         DispatchQueue.main.async { Haptics.action(single, device); Actions.run(single) }
                     }
                 }
@@ -400,11 +435,12 @@ final class GestureEngine {
         t.stepX = t.startX
         switch t.zone {
         case .left, .right:
-            Activity.record(t.zone.title, "Slide", (t.zone == .left ? cfg.leftEdge : cfg.rightEdge).short, ratio: ratio(t.size))
+            let edge = t.zone == .left ? cfg.leftEdge : cfg.rightEdge
+            if edge.kind != .none { record(t, "Slide", edge.short) }
         case .bottom where cfg.bottomSlide.kind != .none:
-            Activity.record(t.zone.title, "Slide", cfg.bottomSlide.short, ratio: ratio(t.size))
+            record(t, "Slide", cfg.bottomSlide.short)
         case .top where cfg.topSlide.kind != .none:
-            Activity.record(t.zone.title, "Slide", cfg.topSlide.short, ratio: ratio(t.size))
+            record(t, "Slide", cfg.topSlide.short)
         default: break
         }
         learnFinger(t.size)
@@ -455,7 +491,8 @@ final class GestureEngine {
             : "modifier not held"
         diag.notice("ignored \(String(describing: zone), privacy: .public): \(why, privacy: .public)")
         if since > quietAfter, !buttonDown(), recentlyTyped() || isPalm(c.size) {
-            Activity.record(zone.title, "Touch", recentlyTyped() ? "Ignored: typing" : "Ignored: palm", ratio: ratio(c.size), ignored: true)
+            Activity.record(zone.title, "Touch", recentlyTyped() ? "Ignored: typing" : "Ignored: palm", ratio: ratio(c.size), ignored: true,
+                            at: CGPoint(x: c.nx, y: c.ny))
         }
     }
 
@@ -541,10 +578,17 @@ enum Haptics {
     /// Each pad's motor (by device), opened by Multitouch.
     static var actuators: [UInt: CFTypeRef] = [:]
 
-    static func step(_ device: UInt?) { if steps { tick(device) } }
+    /// Also a sound with each step and action (Feel → Sound).
+    static var sound = false
+
+    static func step(_ device: UInt?) {
+        if steps { tick(device) }
+        if sound { Sounds.play("Tink", volume: 0.25) }
+    }
     /// For a gesture that runs `a`: media controls tick if `media`, everything else
     /// (plugins, apps, keys, shortcuts) if `actions`.
     static func action(_ a: Action, _ device: UInt?) {
+        if sound, a.type != .none { Sounds.play("Pop", volume: 0.5) }
         switch a.type {
         case .none: return
         case .playPause, .next, .previous, .mute: if media { tick(device) }
@@ -569,5 +613,22 @@ enum Haptics {
 
     private static func fallback() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+}
+
+/// Short system sounds for feedback. Main thread.
+enum Sounds {
+    private static var cache: [String: NSSound] = [:]
+    private static var last: CFAbsoluteTime = 0
+
+    static func play(_ name: String, volume: Float) {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - last > 0.04 else { return }            // quick steps: not a buzz
+        last = now
+        guard let base = cache[name] ?? NSSound(named: name) else { return }
+        cache[name] = base
+        let s = (base.copy() as? NSSound) ?? base
+        s.volume = volume
+        s.play()
     }
 }

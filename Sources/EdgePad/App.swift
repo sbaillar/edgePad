@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         model.onLiveActive = { [weak self] on in self?.liveWanted = on; self?.setLive() }
         Overlay.shared.onShownChange = { [weak self] _ in self?.setLive() }
+        Walkthrough.shared.onChange = { [weak self] in self?.setLive() }
         Overlay.shared.openSettings = { [weak self] in self?.openSettings() }
         Overlay.shared.attach(model)
         WebContext.shared.onChange = { [weak self] in self?.applyConfig() }
@@ -91,6 +92,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func startTap() {
         if !tap.start() { NSLog("EdgePad: event tap failed; clicks near edges won't be filtered") }
         model.accessibility = true
+        if !UserDefaults.standard.bool(forKey: "walkthroughShown") {          // first time it can work: show how
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showWalkthrough() }
+        }
+    }
+
+    @objc private func showWalkthrough() { Walkthrough.shared.show(model) }
+
+    /// `edgepad://` links (see `LinkCommand`).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let cmd = LinkCommand(url) else { NSLog("EdgePad: unknown link %@", url.absoluteString); continue }
+            switch cmd {
+            case .pause: if model.config.enabled { toggleEnabled() }
+            case .resume: if !model.config.enabled { toggleEnabled() }
+            case .toggle: toggleEnabled()
+            case .overlay(let show): Overlay.shared.shown = show ?? !Overlay.shared.shown
+            case .settings(let page):
+                if let page {
+                    if LinkCommand.gesturePages.contains(page) {
+                        UserDefaults.standard.set("gestures", forKey: "settingsTab")
+                        UserDefaults.standard.set(page, forKey: "gesturesArea")
+                    } else if SettingsView.tabs.contains(page) {
+                        UserDefaults.standard.set(page, forKey: "settingsTab")
+                    }
+                }
+                openSettings()
+            case .walkthrough: showWalkthrough()
+            case .play(let tune): Haptics.playTune(tune, aloud: tune.hasMelody) {}
+            }
+        }
     }
 
     /// Wait for Accessibility to be granted: macOS posts a notice when the list changes (the
@@ -130,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let overlay = item("Show Overlay", #selector(toggleOverlay))
         overlay.state = Overlay.shared.shown ? .on : .off
         menu.addItem(overlay)
+        menu.addItem(item("Try the Gestures…", #selector(showWalkthrough)))
         menu.addItem(.separator())
         menu.addItem(item("Rescan Trackpads", #selector(rescan)))
         menu.addItem(item("Check for Updates…", #selector(checkUpdates)))
@@ -244,7 +276,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     /// The live finger position for the Zones diagram, only while it's on screen.
     private var liveWanted = false
     private func setLive() {
-        let feed = (liveWanted && settingsWindow?.isMiniaturized == false) || Overlay.shared.shown
+        // A tab or the walkthrough wants it, and its window is up (a missed onDisappear can't keep it running).
+        let windowUp = (settingsWindow.map { $0.isVisible && !$0.isMiniaturized } ?? false) || Walkthrough.shared.isOpen
+        let feed = (liveWanted && windowUp) || Overlay.shared.shown
         engine.onLiveTouch = feed ? { [weak model] point, aspect, size, finger in
             model?.live.touch = point
             model?.live.aspect = aspect
@@ -258,8 +292,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func windowDidDeminiaturize(_ notification: Notification) { setLive() }
 
     func windowWillClose(_ notification: Notification) {
-        liveWanted = false
-        setLive()
-        DispatchQueue.main.async { self.settingsWindow = nil }   // free the window and its views
+        DispatchQueue.main.async { self.settingsWindow = nil; self.setLive() }   // free the window and its views
     }
 }

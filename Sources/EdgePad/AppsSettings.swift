@@ -19,21 +19,14 @@ struct AppsTab: View {
                     Text(model.config.profiles.isEmpty ? "None yet" : "\(model.config.profiles.count) set up")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Menu("Add App…") {
-                        Button("Browsers: switch tabs with the bottom strip") { model.addBrowserTabs() }
-                        Button("Other App…") { addApp() }
-                    }
-                    .fixedSize()
-                    Menu("Add Website…") {
-                        Button("YouTube: skip and play with the bottom strip") { model.addYouTube() }
-                        Button("Other Website…") { model.addSite() }
-                    }
-                    .fixedSize()
+                    Button("Add App…") { addApp() }
+                    Button("Add Website…") { model.addSite() }
                 }
             } header: { Text("Gestures for one app or website") } footer: {
                 Text("While the app is in front, or a browser shows the website, the gestures you set for it replace your usual ones; everything else stays the same. E.g. the bottom strip skips 10 seconds on YouTube, or a corner mutes in a meeting app. Websites work in Safari, Chrome, Arc, Brave, Edge and Firefox; macOS asks once to let EdgePad see the browser's address.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            SuggestedSection(model: model)
             ForEach(model.config.profiles) { p in
                 ProfileSection(model: model, bundleID: p.bundleID)
             }
@@ -49,6 +42,46 @@ struct AppsTab: View {
         guard model.config.profile(for: id) == nil else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         model.config.profiles.append(AppProfile(bundleID: id, name: name))
+    }
+}
+
+/// Set-ups for apps on this Mac (and websites), one click each.
+private struct SuggestedSection: View {
+    @ObservedObject var model: SettingsModel
+    @AppStorage("showAllSuggestions") private var showAll = false
+
+    var body: some View {
+        let list = Preset.all.filter(\.available)
+        let shown = showAll ? list : Array(list.prefix(5))
+        Section {
+            ForEach(shown) { preset in PresetRow(model: model, preset: preset) }
+            if list.count > 5 {
+                Button(showAll ? "Show Fewer" : "Show All \(list.count)") { showAll.toggle() }.buttonStyle(.link)
+            }
+        } header: { Text("Suggested for your apps") } footer: {
+            Text("Each adds gestures to the app (or website) below, which you can change. Only apps on this Mac are listed.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// A preset with Add (or a tick once it's in place).
+struct PresetRow: View {
+    @ObservedObject var model: SettingsModel
+    let preset: Preset
+    var body: some View {
+        LabeledContent {
+            if preset.added(to: model.config) {
+                Label("Added", systemImage: "checkmark.circle.fill").foregroundStyle(.green).labelStyle(.titleAndIcon)
+            } else {
+                Button("Add") { model.apply(preset) }
+            }
+        } label: {
+            Text(preset.title)
+            if preset.site == nil, preset.installed.count > 1 {
+                Text(preset.installed.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -73,9 +106,28 @@ private struct ProfileSection: View {
                             .buttonStyle(.borderless).help("Use your usual gesture here again")
                         }
                     }
+                    ForEach(Config.slideSlots.filter { p.slides[$0.key] != nil }, id: \.key) { slot in
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading) {
+                                Text(slot.title).font(.callout.weight(.medium))
+                                SlideControlEditor(control: slideBinding(slot.key), model: model, horizontal: !slot.key.hasSuffix("Edge"))
+                            }
+                            Button { model.config.profiles[i].slides[slot.key] = nil } label: {
+                                Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless).help("Use your usual slide here again")
+                        }
+                    }
                     Menu("Change a Gesture in \(p.name)…") {
-                        ForEach(Config.slots.filter { p.actions[$0.key] == nil }, id: \.key) { slot in
-                            Button(slot.title) { model.config.profiles[i].actions[slot.key] = model.config[keyPath: slot.path] }
+                        Section("Slides") {
+                            ForEach(Config.slideSlots.filter { p.slides[$0.key] == nil }, id: \.key) { slot in
+                                Button(slot.title) { model.config.profiles[i].slides[slot.key] = model.config[keyPath: slot.path] }
+                            }
+                        }
+                        Section("Taps, swipes and holds") {
+                            ForEach(Config.slots.filter { p.actions[$0.key] == nil }, id: \.key) { slot in
+                                Button(slot.title) { model.config.profiles[i].actions[slot.key] = model.config[keyPath: slot.path] }
+                            }
                         }
                     }
                     .fixedSize()
@@ -95,6 +147,14 @@ private struct ProfileSection: View {
 
     private var icon: NSImage? {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+
+    private func slideBinding(_ key: String) -> Binding<SlideControl> {
+        Binding(get: { model.config.profile(for: bundleID)?.slides[key] ?? .off },
+                set: { v in
+                    guard let i = model.config.profiles.firstIndex(where: { $0.bundleID == bundleID }) else { return }
+                    model.config.profiles[i].slides[key] = v
+                })
     }
 
     private func binding(_ key: String) -> Binding<Action> {
@@ -126,28 +186,5 @@ extension SettingsModel {
         config.profiles.append(AppProfile(bundleID: AppProfile.sitePrefix + site, name: site))
     }
 
-    /// YouTube with the bottom strip: swipe right / left skips 10 s, tap plays or pauses.
-    func addYouTube() {
-        if !Plugins.isInstalled("youtube") { Catalog.installBundled("youtube") }
-        let id = AppProfile.sitePrefix + "youtube.com"
-        if config.profile(for: id) == nil { addSite("youtube.com") }
-        guard let i = config.profiles.firstIndex(where: { $0.bundleID == id }) else { return }
-        config.profiles[i].actions["swipeRight"] = Action(type: .plugin, value: "youtube/forward")
-        config.profiles[i].actions["swipeLeft"] = Action(type: .plugin, value: "youtube/back")
-        config.profiles[i].actions["tap"] = Action(type: .plugin, value: "youtube/playPause")
-    }
-
-    /// Chrome, Edge, Safari and Arc (whichever are installed): swipe right / left on the bottom strip
-    /// goes to the next / previous tab. A website's own gestures (e.g. YouTube) still win.
-    func addBrowserTabs() {
-        let browsers = [("com.google.Chrome", "Google Chrome"), ("com.microsoft.edgemac", "Microsoft Edge"),
-                        ("com.apple.Safari", "Safari"), ("company.thebrowser.Browser", "Arc")]
-        let installed = browsers.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.0) != nil }
-        for (id, name) in installed.isEmpty ? browsers : installed {
-            if config.profile(for: id) == nil { config.profiles.append(AppProfile(bundleID: id, name: name)) }
-            guard let i = config.profiles.firstIndex(where: { $0.bundleID == id }) else { continue }
-            config.profiles[i].actions["swipeRight"] = Action(type: .keys, value: "ctrl+tab")
-            config.profiles[i].actions["swipeLeft"] = Action(type: .keys, value: "ctrl+shift+tab")
-        }
-    }
+    func apply(_ preset: Preset) { preset.apply(to: &config) }
 }

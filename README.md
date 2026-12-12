@@ -2,17 +2,17 @@
 
 <img src="docs/icon.png" width="96" align="right" alt="EdgePad icon">
 
-A macOS menu-bar app that turns your trackpad into a control surface: slide along its edges, swipe
-and tap its strips, tap or hold its corners, or tap with several fingers, and have any of it
-do something different in each app or website:
+A macOS menu-bar app that turns your trackpad into a control surface: slide or flick along its
+edges, swipe and tap its strips, tap, hold or drag in from its corners, or tap with several
+fingers, and have any of it do something different in each app or website:
 
 | Where | Gesture | Does |
 |---|---|---|
-| Right edge | slide up/down | volume (1/2/5/10% steps + on-screen indicator) |
-| Left edge | slide up/down | display brightness (built-in screens only) |
+| Right edge | slide up/down · flick up/down | volume (1/2/5/10% steps + on-screen indicator) · your actions |
+| Left edge | slide up/down · flick up/down | display brightness (built-in screens only) · your actions |
 | Bottom strip (only in apps you set up, by default) | swipe left/right (or slide to step) · tap · press and hold | e.g. switch tabs in your browser, skip on YouTube |
 | Top strip (off by default) | swipe left/right (or slide to step) · tap · press and hold | your actions |
-| Corners (all four) | tap · double-tap · press and hold | your actions (top left: mute) |
+| Corners (all four) | tap · double-tap · press and hold · drag in | your actions (top left: mute) |
 | Anywhere | 3- or 4-finger tap · double-tap | your actions |
 
 Actions (see [Choosing an action](#choosing-an-action)): mute a microphone, media keys, open/hide an app, a link, a key combo, a Shortcut, a
@@ -30,8 +30,16 @@ or made in the built-in editor.
   media controls, and plugins and other actions, with a strength from 1 to 10 (EdgePad
   drives the trackpad's haptic motor directly, so it can click harder than macOS's own).
 - **⌃⌥⌘P** pauses or resumes all gestures (also in the menu); optionally pauses in full-screen apps.
-- **Per-app and per-website gestures**: any gesture can do something else while a given app
-  is in front, or while the browser shows a given website (e.g. skip 10 s on YouTube).
+- **Per-app and per-website gestures**: any gesture or slide can do something else while a
+  given app is in front, or while the browser shows a given website (e.g. skip 10 s on
+  YouTube, zoom in Preview with the right edge). **Suggested set-ups** add them in one click
+  for apps on your Mac: browsers, YouTube, Finder, VS Code and Cursor, Slack, Spotify, Music,
+  Zoom, Teams, Preview and Figma.
+- **Touch map and usage**: where your touches land, which gestures you use and which you
+  never touch, and a suggested palm size limit from your own touches.
+- **Sound feedback** for trackpads without haptics (or as well).
+- **`edgepad://` links** for Shortcuts, Raycast and scripts (`open edgepad://pause`).
+- **Try the Gestures**: a short walkthrough of each zone, ticked off as you go.
 - **Overlay**: a resizable glass window, on the desktop like a widget or floating above
   windows, showing your zones, your finger and what last ran.
 
@@ -76,7 +84,10 @@ as the copy you have.
    an indicator shows the level. The bottom strip does nothing until you give it gestures for
    an app (Settings → Gestures → **Bottom Strip** → **Quick set-up**), e.g. swipe to switch
    browser tabs.
-4. Open **Settings…** from the menu bar icon (or open EdgePad again while it runs) to change
+4. **Try the Gestures** opens by itself once Accessibility is granted (and any time from the
+   menu): it lists each zone that does something and ticks it off as you try it, with your
+   finger shown on a picture of the trackpad.
+5. Open **Settings…** from the menu bar icon (or open EdgePad again while it runs) to change
    what every zone does.
 
 Gestures start only when **one** finger lands **inside** a zone while you aren't otherwise
@@ -86,11 +97,11 @@ using the trackpad, so pointing, scrolling and dragging near the edges behave as
 
 | Tab | What you set |
 |---|---|
-| **Gestures** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), zones that are off drawn dashed, and a dot where your finger is. Click a zone (or pick it below the picture) to set it up: **Side Edges** (what each controls: volume of the current output or of one device, brightness, keyboard backlight, or a custom control; volume steps; width), **Bottom Strip** (only in apps and websites set up for it, or everywhere; quick set-ups for browser tabs and YouTube; height and width), **Top Strip**, **Corners** (size, tap, double-tap, press and hold, the **Claude** and **ChatGPT corner** set-ups) and **Several Fingers** (three- and four-finger taps anywhere). |
-| **Apps & Websites** | Gestures for one app or website (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
+| **Gestures** | A to-scale picture of your trackpad: every zone, labelled with what it does (e.g. "Claude / Tap: Ask / 2×: New Chat / Hold: Dictate"), zones that are off drawn dashed, a dot where your finger is, and an optional **Touch map** of where your touches land. Click a zone (or pick it below the picture) to set it up: **Side Edges** (flicks up and down, and what each slide controls: volume of the current output or of one device, brightness, keyboard backlight, or a custom control; volume steps; width), **Bottom Strip** (only in apps and websites set up for it, or everywhere; quick set-ups for browser tabs and YouTube; height and width), **Top Strip**, **Corners** (size, tap, double-tap, press and hold, drag in, the **Claude** and **ChatGPT corner** set-ups) and **Several Fingers** (three- and four-finger taps anywhere). |
+| **Apps & Websites** | **Suggested for your apps** (one-click set-ups), gestures and slides for one app or website (they replace your usual ones while it's in front), apps where gestures pause, and pausing in full screen. |
 | **Plugins** | Installed plugins (edit, remove), **New Plugin…**, the catalog by category, and the Home Assistant connection once installed. |
-| **Feel** | Sensitivity, the press-and-hold delay, an optional modifier key that must be held, **Palm rejection** (how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout), haptic feedback by kind and its strength (1–10), and **Recent gestures**: the last 30 things EdgePad ran, and touches it ignored as palms or typing. |
-| **General** | On/off (⌃⌥⌘P), the **overlay**, open at login, automatic updates and **Check Now**, Accessibility status, **Export…** / **Import…** settings. |
+| **Feel** | Sensitivity, the press-and-hold delay, an optional modifier key that must be held, **Palm rejection** (how long to ignore the pad after typing, a palm size limit with a live Finger / Palm readout), haptic feedback by kind and its strength (1–10), sound feedback, and **Recent gestures**: the last 30 things EdgePad ran, and touches it ignored as palms or typing.; **Usage**: how often each gesture ran, and the ones never used. |
+| **General** | On/off (⌃⌥⌘P), the **overlay**, open at login, automatic updates and **Check Now**, Accessibility status, **Export…** / **Import…** settings, **Play Music**. |
 
 ### Choosing an action
 
@@ -116,7 +127,9 @@ screenshots, dictation…).
 
 ### Corners
 
-Each of the four corners has three slots: **tap**, **double-tap** and **press and hold**.
+Each of the four corners has four slots: **tap**, **double-tap**, **press and hold** and
+**drag in** (start in the corner and drag about a centimetre towards the middle, e.g. to put
+the front window on that half of the screen with the System plugin's window actions).
 
 - With only a tap set, it runs at once. With both a tap and a double-tap set, a single tap
   waits 0.4 s to be sure no second tap is coming.
@@ -159,13 +172,27 @@ Like a Stream Deck button, for any press-and-hold slot:
 4. Set the **On release** keys, e.g. `Return` to send, and a delay so the text has time to
    land. Several release keys run one after another (`⌃⌥D, then ↩`).
 
-### Haptic feedback
+### Flicks
+
+Each side edge also has **Flick up** and **Flick down** (Gestures → Side Edges): a quick stroke
+of a centimetre or so, lifted at once. Slower slides still step the edge's control. While an
+edge has a flick set, its slide waits a fifth of a second before it starts stepping, so a
+flick never nudges the volume too. An edge with only flicks set works as normal trackpad for
+everything else.
+
+### Haptic feedback and sound
 
 Force Touch trackpads only. Under **Feel**, choose feedback separately for volume/brightness
 steps, media controls, and plugins and other actions, plus a strength from 1 to 10. EdgePad
 drives the trackpad's haptic motor directly, so it can click harder than macOS's own
 feedback. You only feel it while a finger is on the pad: drag the Strength slider with the
-trackpad to feel each level.
+trackpad to feel each level. **Play a sound with each step and action** works with any
+trackpad.
+
+**Play Music** (General) plays a tune on the trackpad's motor, at full strength while it plays
+(your Strength setting isn't changed). From December 1 to January 6 it also offers **Jingle
+Bells** and **Silent Night**: the motor can only click, so the pad taps the rhythm while the
+speakers play the melody as a music box (switch that off to feel the rhythm alone).
 
 ### Sliding along a strip
 
@@ -182,10 +209,27 @@ everything else stays the same; the minus button puts the usual one back. Switch
 all gestures** for apps where you never want them (games, drawing apps). The overlay shows the
 gestures in effect for the app in front.
 
-**Add App… → Browsers** sets up tab switching in one go: in Google Chrome, Microsoft Edge,
-Safari and Arc (whichever you have), swipe right on the bottom strip for the next tab (⌃⇥) and left for the previous one
-(⌃⇧⇥). A website's own gestures win over the browser's, so on YouTube the same swipes still
-skip. The bottom strip is off except in apps and websites that give it gestures (Gestures →
+**Change a Gesture in…** also lists the **slides**: the side edges and sliding along a strip.
+An app can have the right edge zoom (⌘= / ⌘−) instead of changing the volume, or scrub a video
+with the bottom strip; its slides go back to yours when it's not in front.
+
+**Suggested for your apps** (same tab) lists one-click set-ups for apps on this Mac:
+
+| Set-up | Gestures |
+|---|---|
+| Browsers (Chrome, Edge, Safari, Arc) | bottom strip: swipe for the next / previous tab |
+| YouTube | bottom strip: swipe to skip 10 s, tap to play or pause |
+| YouTube scrubbing | bottom strip: slide to seek 5 s a step, tap to play or pause |
+| Finder | bottom strip: swipe to go back / forward |
+| VS Code, Cursor, Windsurf | bottom strip: swipe to the next / previous editor tab |
+| Slack | bottom strip: swipe to the next / previous unread channel |
+| Spotify | bottom strip: swipe to skip, tap to play or pause, hold to like the song |
+| Music | bottom strip: swipe to skip, tap to play or pause |
+| Zoom, Teams | top right corner: tap to mute |
+| Preview, Figma | right edge: slide to zoom |
+
+Each adds the gestures to that app's entry below, where you can change them. A website's own
+gestures win over the browser's, so on YouTube the browser swipes still skip. The bottom strip is off except in apps and websites that give it gestures (Gestures →
 Bottom Strip → **Use it**: Everywhere brings back a strip for every app). While such an app is
 in front the strip does only what's set for it, and its swipes take over from sliding along it.
 
@@ -210,6 +254,18 @@ Space, like a desktop widget: visible where no window covers it), or to hide the
 **⌃⌥⌘P** pauses or resumes every gesture (also **Gestures On** in the menu and **Gestures on** under General), with an
 on-screen notice. Apps & Websites → **Pause gestures while an app is full screen** does it by itself
 for games, presentations and videos.
+
+### Links (`edgepad://`)
+
+For Shortcuts (**Open URLs**), Raycast, or a script (`open "edgepad://pause"`):
+
+| Link | Does |
+|---|---|
+| `edgepad://pause` · `resume` · `toggle` | Pauses, resumes or toggles every gesture |
+| `edgepad://overlay` · `overlay/show` · `overlay/hide` | Toggles, shows or hides the overlay |
+| `edgepad://settings` · `settings/<tab or page>` | Opens Settings, e.g. `settings/apps` or `settings/bottom` (tabs: gestures, apps, plugins, feel, general; Gestures pages: edges, bottom, top, corners, fingers) |
+| `edgepad://walkthrough` | Opens Try the Gestures |
+| `edgepad://play` · `play/jingleBells` · `play/silentNight` · `play/spy` | Plays a tune |
 
 ### Backing up settings
 
@@ -243,12 +299,15 @@ EdgePad reopens.
   use 0.12s ago` or `end right: second contact (2 on the pad)`. Update errors appear there
   too.
 - **Something goes off by itself**: Feel → **Recent gestures** (or the overlay) lists what
-  ran, where, and how big the touch was compared with your finger.
+  ran, where, and how big the touch was compared with your finger. Gestures → **Touch map**
+  shows where your recent touches started (green: ran, orange: ignored), which helps size the
+  zones. Feel → **Usage** counts each gesture and lists the ones you've set up but never used.
 - **Palms set things off while typing**: Feel → **Palm rejection**. Rest your palm the way
   you do when typing and watch **Last touch**: lower the **Palm size limit** until it says
   Palm, raise **Ignore the trackpad after typing** for longer pauses, and lengthen **Press
   and hold after** if a resting palm holds a corner. Your finger size is learnt from slides,
-  swipes and taps, so make a few first.
+  swipes and taps, so make a few first. After ten or so, Palm rejection suggests a lower
+  limit if your fingers leave room for one.
 - **Brightness does nothing**: it only works on built-in displays.
 - **A Magic Trackpad isn't picked up**: menu → **Rescan Trackpads**. Connecting and
   disconnecting is normally noticed on its own.

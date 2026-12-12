@@ -56,6 +56,8 @@ import AppKit
         learnFromTaps(base)
         stripSlide(base)
         profiles(base)
+        newGestures(base)
+        presetsLinksTunes()
         configFile()
         websites(base)
         activity(base)
@@ -179,6 +181,87 @@ import AppKit
         check(off.profilesUsing(Config.bottomStripKeys) == ["Google Chrome", "youtube.com"], "lists apps using the strip")
         var sliding = c; sliding.bottomSlide.kind = .volume
         check(sliding.applying(c.profile(for: "com.google.Chrome")!).bottomSlide.kind == .none, "the browser's swipes take over from sliding")
+    }
+
+    /// Flicks on a side edge, dragging in from a corner, per-app slides, the touch map.
+    static func newGestures(_ base: Config) {
+        var c = base
+        c.rightEdge = SlideControl(kind: .shell, up: "echo step >> '\(out.path)'", down: "echo step >> '\(out.path)'", label: "Test")
+        c.rightFlickUp = note("flick")
+        func drag(_ pad: Pad, from: (Double, Double), to: (Double, Double), frames: Int) {
+            for i in 0...frames {
+                let f = Double(i) / Double(frames)
+                pad.frame([(from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f, 10)])
+            }
+            pad.lift()
+        }
+        var (_, pad) = fresh(c)
+        drag(pad, from: (0.97, 0.35), to: (0.97, 0.5), frames: 10)
+        wait(0.6)
+        check(fired() == ["flick"], "a quick flick up the edge runs its action, without stepping (\(fired()))")
+        (_, pad) = fresh(c)
+        drag(pad, from: (0.97, 0.35), to: (0.97, 0.5), frames: 50)
+        wait(0.6)
+        check(fired().contains("step") && !fired().contains("flick"), "a slow slide still steps (\(fired()))")
+
+        c = base
+        c.bottomLeftDrag = note("drag"); c.bottomLeftTap = note("tap")
+        (_, pad) = fresh(c)
+        drag(pad, from: (0.03, 0.04), to: (0.15, 0.25), frames: 20)
+        wait(0.6)
+        check(fired() == ["drag"], "dragging in from a corner runs its action (\(fired()))")
+        (_, pad) = fresh(c)
+        pad.tap(0.03, 0.04)
+        wait(0.6)
+        check(fired() == ["tap"], "a corner with a drag still taps (\(fired()))")
+        (_, pad) = fresh(c)
+        drag(pad, from: (0.1, 0.12), to: (0.02, 0.02), frames: 20)
+        wait(0.6)
+        check(fired().isEmpty, "dragging out of a corner does nothing (\(fired()))")
+
+        var off = base; off.mediaStrip = false
+        var preview = AppProfile(bundleID: "com.apple.Preview", name: "Preview")
+        preview.slides["bottomSlide"] = SlideControl(kind: .shell, up: "echo zoom >> '\(out.path)'", down: "echo zoom >> '\(out.path)'", label: "Zoom")
+        preview.slides["rightEdge"] = .brightness
+        off.profiles = [preview]
+        let applied = off.applying(preview)
+        check(applied.mediaStrip && applied.bottomSlide.kind == .shell && applied.rightEdge.kind == .brightness, "an app's slides replace the usual ones")
+        check(off.profilesUsing(Config.bottomStripKeys) == ["Preview"], "an app's strip slide counts as using the strip")
+        (_, pad) = fresh(applied)
+        pad.swipe(y: 0.05, from: 0.3, by: 0.3, steps: 40)
+        wait(0.6)
+        check(fired().contains("zoom"), "the app's strip slide steps (\(fired()))")
+        check(Activity.shared.points.contains { abs($0.y - 0.05) < 0.01 }, "touches are kept for the touch map")
+    }
+
+    static func presetsLinksTunes() {
+        // Links
+        check(LinkCommand(URL(string: "edgepad://pause")!) == .pause, "edgepad://pause")
+        check(LinkCommand(URL(string: "edgepad://overlay/show")!) == .overlay(true), "edgepad://overlay/show")
+        check(LinkCommand(URL(string: "edgepad://overlay")!) == .overlay(nil), "edgepad://overlay toggles")
+        check(LinkCommand(URL(string: "edgepad://settings/bottom")!) == .settings("bottom"), "edgepad://settings/bottom")
+        check(LinkCommand(URL(string: "edgepad://play/silentNight")!) == .play(.silentNight), "edgepad://play/silentNight")
+        check(LinkCommand(URL(string: "edgepad://nonsense")!) == nil && LinkCommand(URL(string: "https://pause")!) == nil, "other links are refused")
+        // Tunes
+        check(Tune.midi("C4") == 60 && Tune.midi("F#4") == 66 && Tune.midi("A4") == 69, "note names to pitches")
+        check(abs(Tune.jingleBells.duration - 64 * 0.3) < 0.01 && abs(Tune.silentNight.duration - 72 * 0.42) < 0.01, "carols are whole bars")
+        check(Tune.jingleBells.notes.allSatisfy { $0.level >= 7 } && Tune.spy.notes.allSatisfy { $0.level >= 7 }, "music plays strong")
+        let dec = DateComponents(calendar: .current, year: 2026, month: 12, day: 20).date!
+        let jun = DateComponents(calendar: .current, year: 2026, month: 6, day: 20).date!
+        check(Tune.christmas(dec) && !Tune.christmas(jun), "carols at Christmas only")
+        // Presets
+        var c = Config()
+        let finder = Preset.all.first { $0.id == "finder" }!
+        check(finder.available && !finder.added(to: c), "Finder preset is offered")
+        finder.apply(to: &c)
+        check(finder.added(to: c) && c.profile(for: "com.apple.finder")?.actions["swipeLeft"]?.value == "cmd+[", "Finder preset adds back/forward")
+        let scrub = Preset.all.first { $0.id == "youtubeScrub" }!
+        var y = Config()
+        Preset.all.first { $0.id == "youtube" }!.apply(to: &y)
+        scrub.apply(to: &y)
+        let yt = y.profile(for: "site:youtube.com")!
+        check(yt.slides["bottomSlide"]?.kind == .keys && yt.actions["swipeLeft"] == nil, "scrubbing replaces the skip swipes")
+        check(Walkthrough.steps(Config()).contains { $0.zone == "Right edge" }, "walkthrough has a step per zone")
     }
 
     static func configFile() {

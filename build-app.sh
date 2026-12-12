@@ -27,7 +27,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>NSAppleEventsUsageDescription</key><string>EdgePad's Toggle Dark Mode action asks System Events to switch the appearance.</string>
+  <key>NSAppleEventsUsageDescription</key><string>EdgePad asks your browser for the address of the front tab, for gestures you set per website, and System Events to switch Dark Mode.</string>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>casa.baillargeon.edgepad</string>
+    <key>CFBundleURLSchemes</key><array><string>edgepad</string></array>
+  </dict></array>
   <key>NSHumanReadableCopyright</key><string>https://github.com/sbaillar/edgePad</string>
 </dict></plist>
 PLIST
