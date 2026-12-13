@@ -92,7 +92,7 @@ struct SettingsView: View {
 
 /// The trackpad, and what each part of it does: click a zone in the picture (or pick it
 /// below) to set its gestures and its size.
-private struct GesturesTab: View {
+struct GesturesTab: View {
     @ObservedObject var model: SettingsModel
     @AppStorage("gesturesArea") private var area = "edges"
     @AppStorage("showTouchMap") private var showMap = false
@@ -1117,12 +1117,9 @@ private struct MusicSection: View {
                     if Tune.available.count > 1 {
                         Picker("", selection: $tune) { ForEach(Tune.available) { Text($0.title).tag($0) } }
                             .labelsHidden().fixedSize()
+                            .onChange(of: tune) { if playing { play() } }
                     }
-                    Button(playing ? "Playing…" : "Play") {
-                        playing = true
-                        Haptics.playTune(tune, aloud: aloud) { playing = false }
-                    }
-                    .disabled(playing)
+                    Button(playing ? "Stop" : "Play") { playing ? Haptics.stopTune() : play() }
                 }
             } label: {
                 Label("Play Music", systemImage: playing ? "music.note.list" : "music.note")
@@ -1135,6 +1132,12 @@ private struct MusicSection: View {
                  : "A 15-second spy theme on the trackpad's motor, at full strength while it plays. Rest a finger on the pad to feel it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    /// Starts the chosen tune from the beginning, stopping whatever is playing first.
+    private func play() {
+        Haptics.playTune(tune, aloud: aloud) { playing = false }
+        playing = true
     }
 }
 

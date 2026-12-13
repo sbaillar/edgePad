@@ -132,7 +132,13 @@ private struct OverlayView: View {
                         .foregroundStyle(palm ? .red : .green)
                 }
             }
-            TrackpadDiagram(config: model.effective, touch: live.touch, aspect: live.aspect)
+            TrackpadDiagram(config: model.effective, touch: live.touch, aspect: live.aspect) { p in
+                // Clicking a zone opens its settings.
+                UserDefaults.standard.set("gestures", forKey: "settingsTab")
+                UserDefaults.standard.set(GesturesTab.area(at: p, model.effective, aspect: live.aspect), forKey: "gesturesArea")
+                overlay.openSettings?()
+            }
+            .help("Click a zone to change it")
             if overlay.showRecent {
                 let recent = Array(activity.entries.prefix(3))
                 VStack(alignment: .leading, spacing: 2) {

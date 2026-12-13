@@ -101,23 +101,42 @@ enum Tune: String, CaseIterable, Identifiable {
 
 extension Haptics {
     private static var player: TunePlayer?
+    private static var generation = 0
+    private static var finish: (() -> Void)?
 
-    /// Plays a tune on every pad (and its melody out loud if `aloud`); `done` runs on the main
-    /// queue at the end. Every click is strength 7 or more, for this tune only.
+    static var tunePlaying: Bool { finish != nil }
+
+    /// Plays a tune on every pad (and its melody out loud if `aloud`), stopping any tune already
+    /// playing first; `done` runs on the main queue when it ends or is stopped. Every click is
+    /// strength 7 or more, for this tune only.
     static func playTune(_ tune: Tune = .spy, aloud: Bool = false, done: @escaping () -> Void) {
+        stopTune()
+        let gen = generation
+        finish = done
         let start = DispatchTime.now() + 0.15
         for n in tune.notes {
             let level = min(10, max(7, n.level))
-            DispatchQueue.main.asyncAfter(deadline: start + n.at) { tick(nil, strength: level) }
+            DispatchQueue.main.asyncAfter(deadline: start + n.at) {
+                if generation == gen { tick(nil, strength: level) }
+            }
         }
         if aloud, tune.hasMelody, let p = TunePlayer(tune.notes) {
             player = p
             p.play(at: start)
         }
         DispatchQueue.main.asyncAfter(deadline: start + tune.duration + 0.6) {
-            player = nil
-            done()
+            if generation == gen { stopTune() }
         }
+    }
+
+    /// Stops the tune playing, if any: its remaining clicks are dropped and the melody cut off.
+    static func stopTune() {
+        generation += 1
+        player?.stop()
+        player = nil
+        let f = finish
+        finish = nil
+        f?()
     }
 }
 
@@ -154,10 +173,19 @@ private final class TunePlayer {
         do { try engine.start() } catch { return nil }
     }
 
+    private var stopped = false
+
     func play(at start: DispatchTime) {
         DispatchQueue.main.asyncAfter(deadline: start) { [self] in
+            guard !stopped else { return }
             node.scheduleBuffer(buffer)
             node.play()
         }
+    }
+
+    func stop() {
+        stopped = true
+        node.stop()
+        engine.stop()
     }
 }

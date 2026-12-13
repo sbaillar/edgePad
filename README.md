@@ -192,7 +192,8 @@ trackpad.
 **Play Music** (General) plays a tune on the trackpad's motor, at full strength while it plays
 (your Strength setting isn't changed). From December 1 to January 6 it also offers **Jingle
 Bells** and **Silent Night**: the motor can only click, so the pad taps the rhythm while the
-speakers play the melody as a music box (switch that off to feel the rhythm alone).
+speakers play the melody as a music box (switch that off to feel the rhythm alone). While a
+tune plays the button reads **Stop**; picking another tune starts that one from the beginning.
 
 ### Sliding along a strip
 
@@ -245,7 +246,7 @@ the window title. YouTube's keys go to the page, so they type instead if a text 
 
 Menu bar → **Show Overlay** (or General → **Overlay**) opens a small glass window with your
 zones as they are right now, a dot where your finger is, a Finger / Palm tag for the touch,
-and the last three gestures. Drag it anywhere, drag an edge to resize it; right-click it to
+and the last three gestures. Click a zone to open its settings. Drag it anywhere, drag an edge to resize it; right-click it to
 put it **Above other windows** (the default) or **On the desktop, behind windows** (on every
 Space, like a desktop widget: visible where no window covers it), or to hide the recent gestures. General sets its opacity.
 
